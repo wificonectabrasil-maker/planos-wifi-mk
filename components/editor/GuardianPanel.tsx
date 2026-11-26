@@ -23,8 +23,8 @@ function AiCheckList({ title, items }: { title: string; items?: unknown }) {
 }
 
 function anchorStatusLabel(status: string) {
-    if (status === "missing") return "faltando";
-    if (status === "weak_anchor") return "ancora fraca";
+    if (status === "missing") return "avaliar conexão";
+    if (status === "weak_anchor") return "revisar âncora";
     if (status === "present") return "presente";
     return "revisar";
 }
@@ -666,18 +666,18 @@ export function GuardianPanel() {
                         {aiDiagnostics ? (
                             <details className="rounded border border-(--border) bg-(--surface-muted) p-2 text-[10px] text-(--muted) group">
                                 <summary className="cursor-pointer list-none flex items-center justify-between font-semibold uppercase text-(--text)">
-                                    Diagnóstico LSI/PNL
+                                    Diagnóstico de termos e estrutura (referência)
                                     <ChevronDown size={12} className="text-(--muted) transition-transform duration-200 group-open:rotate-180" />
                                 </summary>
                                 <div className="mt-1.5 space-y-0.5">
                                     <p>
-                                        Cobertura LSI: <span className="font-semibold text-(--text)">{Math.round(aiDiagnostics?.coverage?.lsiCoverageScore ?? 0)}%</span>
+                                        Cobertura de termos relacionados: <span className="font-semibold text-(--text)">{Math.round(aiDiagnostics?.coverage?.lsiCoverageScore ?? 0)}% (indicador, sem meta)</span>
                                     </p>
                                     <p>
-                                        Estrutura PNL: <span className="font-semibold text-(--text)">{Math.round(aiDiagnostics?.structure?.coverageScore ?? 0)}%</span>
+                                        Estrutura: <span className="font-semibold text-(--text)">{Math.round(aiDiagnostics?.structure?.coverageScore ?? 0)}% (indicador, sem meta)</span>
                                     </p>
                                     {Array.isArray(aiDiagnostics?.structure?.missingSections) && aiDiagnostics.structure.missingSections.length ? (
-                                        <p>Faltando: {aiDiagnostics.structure.missingSections.slice(0, 4).join(", ")}</p>
+                                        <p>Possíveis lacunas para avaliar: {aiDiagnostics.structure.missingSections.slice(0, 4).join(", ")}</p>
                                     ) : null}
                                 </div>
                             </details>
@@ -696,7 +696,7 @@ export function GuardianPanel() {
                             (Array.isArray(aiResult.bottom_funnel_actions) && aiResult.bottom_funnel_actions.length)) ? (
                             <details open className="rounded border border-[color:var(--admin-warning)]/70 bg-(--surface-muted) p-2 group">
                                 <summary className="cursor-pointer list-none flex items-center justify-between font-semibold uppercase text-(--text)">
-                                    Estrategia fundo de funil
+                                    Diretrizes da marca e próximos passos
                                     <ChevronDown size={12} className="text-(--muted) transition-transform duration-200 group-open:rotate-180" />
                                 </summary>
                                 {aiResult.strategic_reframe_brief ? (
@@ -706,7 +706,7 @@ export function GuardianPanel() {
                                 ) : null}
                                 <div className="mt-2 space-y-1.5">
                                     <AiCheckList title="Manifesto" items={aiResult.manifesto_checks} />
-                                    <AiCheckList title="Acoes fundo de funil" items={aiResult.bottom_funnel_actions} />
+                                    <AiCheckList title="Próximos passos editoriais" items={aiResult.bottom_funnel_actions} />
                                 </div>
                             </details>
                         ) : null}
@@ -726,7 +726,7 @@ export function GuardianPanel() {
                         {Array.isArray(aiResult.plan_checks) && aiResult.plan_checks.length ? (
                             <details className="group">
                                 <summary className="cursor-pointer list-none flex items-center justify-between font-semibold uppercase text-(--muted)">
-                                    Plano KGR / Silos
+                                    Plano editorial / Silos
                                     <ChevronDown size={12} className="text-(--muted) transition-transform duration-200 group-open:rotate-180" />
                                 </summary>
                                 <ul className="mt-1 list-disc pl-4 text-(--muted)">
@@ -743,11 +743,11 @@ export function GuardianPanel() {
                         {Array.isArray(aiResult.internal_link_anchor_suggestions) && aiResult.internal_link_anchor_suggestions.length ? (
                             <details className="rounded border border-(--border) bg-(--surface-muted) p-2 group">
                                 <summary className="cursor-pointer list-none flex items-center justify-between font-semibold uppercase text-(--text)">
-                                    Links internos no meio/final
+                                    Relações internas para avaliar
                                     <ChevronDown size={12} className="text-(--muted) transition-transform duration-200 group-open:rotate-180" />
                                 </summary>
                                 <p className="mt-1 text-[10px] text-(--muted)">
-                                    Preparar frases de continuidade organica. A aplicacao precisa continua nos Links Internos IA.
+                                    O plano sugere destinos para revisar. Só aplique um link quando a relação ajudar o leitor.
                                 </p>
                                 <div className="mt-2 space-y-2">
                                     {aiResult.internal_link_anchor_suggestions.slice(0, 5).map((item: any, idx: number) => (

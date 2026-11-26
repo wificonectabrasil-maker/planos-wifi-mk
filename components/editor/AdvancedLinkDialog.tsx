@@ -101,12 +101,13 @@ export function AdvancedLinkDialog({ open, onClose }: Props) {
     const href = attrs.href ?? "";
     const initialType = inferEditorLinkType(attrs, href, SITE_URL);
     const internal = initialType === "internal";
+    const staleLegacyAffiliate = attrs["data-link-type"] === "affiliate" && !isAmazonUrl(href) && attrs["data-affiliate-confirmed"] !== "true";
     const entity = attrs["data-entity"] ?? attrs["data-entity-type"];
     setUrl(href);
     setText(selectedText);
     setOpenInNewTab(internal ? false : attrs.target === "_blank");
-    setNofollow(!internal && rel.has("nofollow"));
-    setSponsored(!internal && rel.has("sponsored"));
+    setNofollow(!internal && !staleLegacyAffiliate && rel.has("nofollow"));
+    setSponsored(!internal && !staleLegacyAffiliate && rel.has("sponsored"));
     setAboutEntity(!internal && (rel.has("about") || entity === "about"));
     setMentionEntity(!internal && (rel.has("mention") || entity === "mention"));
     setPostId(attrs["data-post-id"] ?? null);
@@ -225,7 +226,10 @@ export function AdvancedLinkDialog({ open, onClose }: Props) {
       return;
     }
 
-    const effectiveLinkType = inferEditorLinkType({ "data-link-type": options.nextLinkType }, href, SITE_URL);
+    const effectiveLinkType = inferEditorLinkType({
+      "data-link-type": options.nextLinkType,
+      "data-affiliate-confirmed": options.nextLinkType === "affiliate" ? "true" : null,
+    }, href, SITE_URL);
     const forceInternal = effectiveLinkType === "internal";
     const forceAffiliate = effectiveLinkType === "affiliate";
     const effectiveOpenInNewTab = forceInternal ? false : forceAffiliate ? true : openInNewTab;
@@ -255,6 +259,7 @@ export function AdvancedLinkDialog({ open, onClose }: Props) {
       target: effectiveOpenInNewTab ? "_blank" : null,
       rel,
       "data-link-type": effectiveLinkType,
+      "data-affiliate-confirmed": effectiveLinkType === "affiliate" && !isAmazonUrl(href) ? "true" : null,
       "data-post-id":
         effectiveLinkType === "internal" || effectiveLinkType === "mention" ? options.nextPostId ?? null : null,
       "data-entity-type": effectiveAbout ? "about" : effectiveMention ? "mention" : null,

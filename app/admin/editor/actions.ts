@@ -35,6 +35,7 @@ const PostSlugSchema = z
 
 const SaveSchema = z.object({
   id: z.string().uuid(),
+  expected_updated_at: z.string().min(1),
   silo_id: z.string().uuid(),
   silo_role: z.enum(["PILLAR", "SUPPORT", "AUX"]).nullable().optional(),
   silo_position: z.number().int().min(1).max(100).nullable().optional(),
@@ -414,6 +415,9 @@ export async function saveEditorPost(payload: unknown) {
   if (!post) {
     throw new Error("Post nao encontrado");
   }
+  if (post.updated_at !== data.expected_updated_at) {
+    throw new Error("EDITOR_VERSION_CONFLICT");
+  }
   const previousSiloId = post.silo_id ?? null;
   const selectedSilo = data.silo_id ? await adminGetSiloById(data.silo_id) : null;
   const finalSiloSlug = selectedSilo?.slug ?? post.silo?.slug ?? null;
@@ -559,9 +563,11 @@ export async function saveEditorPost(payload: unknown) {
     });
   }
 
+  let savedUpdatedAt = "";
   try {
-    await adminUpdatePost({
+    savedUpdatedAt = (await adminUpdatePost({
       id: data.id,
+      expected_updated_at: data.expected_updated_at,
       silo_id: data.silo_id ?? undefined,
       title: data.title,
       seo_title: data.seo_title?.trim() || null,
@@ -599,7 +605,8 @@ export async function saveEditorPost(payload: unknown) {
       content_json: hydratedContentJson,
       content_html: data.content_html,
       amazon_products: data.amazon_products ?? null,
-    });
+    })) ?? "";
+    if (!savedUpdatedAt) throw new Error("EDITOR_VERSION_CONFLICT");
   } catch (error: any) {
     const conflictByConstraint = data.silo_id && data.silo_role === "PILLAR" && isPillarUniqueConstraintError(error);
 
@@ -713,7 +720,7 @@ export async function saveEditorPost(payload: unknown) {
   }
 
   await revalidatePostPaths(data.id);
-  return { ok: true as const };
+  return { ok: true as const, updatedAt: savedUpdatedAt };
 }
 
 export async function setEditorPublishState(payload: unknown) {

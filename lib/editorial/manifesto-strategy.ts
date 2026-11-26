@@ -30,7 +30,7 @@ export function buildEditorialManifestoStrategy(args: {
     eeatRole: brandConfig.sourcePolicy,
     priorityAction: "Responder de forma útil e verificável a: " + intent,
     manifestoChecks: brandConfig.manifesto,
-    bottomFunnelActions: ["Indicar um próximo passo coerente com o tema."],
+    bottomFunnelActions: ["Indicar um próximo passo somente quando for útil ao leitor e adequado à intenção."],
     strategicReframeBrief: [
       brandConfig.sourcePolicy,
       ...brandConfig.manifesto,

@@ -969,37 +969,12 @@ function getAllowedTargets(args: {
   hierarchyMap: Map<string, HierarchyEntry>;
   pillarId: string | null;
 }) {
-  const { currentPostId, hierarchyMap, pillarId } = args;
-  const current = hierarchyMap.get(currentPostId);
-  if (!current) return null;
-
+  const { currentPostId, hierarchyMap } = args;
   const allowed = new Set<string>();
-  if (current.role === "PILLAR") {
-    hierarchyMap.forEach((entry, postId) => {
-      if (postId === currentPostId) return;
-      if (entry.role === "SUPPORT") allowed.add(postId);
-    });
-    return allowed;
-  }
-
-  if (current.role === "SUPPORT") {
-    if (pillarId) allowed.add(pillarId);
-    hierarchyMap.forEach((entry, postId) => {
-      if (postId === currentPostId) return;
-      if (entry.role !== "SUPPORT") return;
-      if (typeof entry.supportIndex !== "number" || typeof current.supportIndex !== "number") return;
-      const distance = Math.abs(entry.supportIndex - current.supportIndex);
-      if (distance === 1) allowed.add(postId);
-    });
-    return allowed;
-  }
-
-  if (current.role === "AUX") {
-    if (pillarId) allowed.add(pillarId);
-    return allowed;
-  }
-
-  return null;
+  hierarchyMap.forEach((_entry, postId) => {
+    if (postId !== currentPostId) allowed.add(postId);
+  });
+  return allowed;
 }
 
 function strictHierarchyScore(current: HierarchyEntry | null, target: HierarchyEntry | null) {
@@ -1027,14 +1002,14 @@ function roleLabel(role: HierarchyEntry["role"], position: number | null) {
 }
 
 function hierarchyReason(current: HierarchyEntry | null, target: HierarchyEntry | null) {
-  if (!current || !target) return "Regra de hierarquia aplicada.";
+  if (!current || !target) return "Considere o papel editorial do destino como contexto.";
   const sourceLabel = roleLabel(current.role, current.position);
   const targetLabel = roleLabel(target.role, target.position);
   if (current.role === "PILLAR" && target.role === "SUPPORT") {
-    return `Regra do silo: ${sourceLabel} pode distribuir links para ${targetLabel}.`;
+    return `Relação editorial: ${sourceLabel} e ${targetLabel}; confirme a conexão semântica no trecho.`;
   }
   if (current.role === "SUPPORT" && target.role === "PILLAR") {
-    return `Regra do silo: ${sourceLabel} deve reforcar o ${targetLabel}.`;
+    return `Relação editorial: ${sourceLabel} e ${targetLabel}; confirme a conexão semântica no trecho.`;
   }
   if (
     current.role === "SUPPORT" &&
@@ -1042,12 +1017,12 @@ function hierarchyReason(current: HierarchyEntry | null, target: HierarchyEntry 
     typeof current.supportIndex === "number" &&
     typeof target.supportIndex === "number"
   ) {
-    return `Regra do silo: ${sourceLabel} so pode linkar suportes vizinhos como ${targetLabel}.`;
+    return `Relação entre ${sourceLabel} e ${targetLabel}; a proximidade no silo não substitui relevância contextual.`;
   }
   if (current.role === "AUX" && target.role === "PILLAR") {
-    return `Regra do silo: ${sourceLabel} so pode apontar para o ${targetLabel}.`;
+    return `Relação editorial: ${sourceLabel} e ${targetLabel}; confirme a conexão semântica no trecho.`;
   }
-  return `Regra do silo: ${sourceLabel} -> ${targetLabel}.`;
+  return `Contexto do silo: ${sourceLabel} -> ${targetLabel}; priorize a utilidade do link para o leitor.`;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -1092,7 +1067,7 @@ function fallbackReason(candidate: Candidate, current: HierarchyEntry | null) {
 function buildLinkingPrinciple(candidate: Candidate, current: HierarchyEntry | null) {
   const targetLabel = candidate.role === "PILLAR" ? "pilar" : candidate.role === "SUPPORT" ? "suporte" : "post auxiliar";
   if (candidate.expectedByPlan) {
-    return `Link esperado pelo KGR: usar a ancora como ponte natural para fortalecer o ${targetLabel} sem repetir keyword de forma mecanica.`;
+    return `Destino previsto no plano editorial: considere o link apenas se houver uma ponte contextual útil para o leitor e para o ${targetLabel}.`;
   }
   return `${hierarchyReason(current, {
     role: candidate.role,
@@ -1137,17 +1112,21 @@ Contexto curado:
 ${args.supportContext.promptContext}
 
 Regras adicionais:
-- Penalize ancora que apenas repete a keyword exata; prefira ponte semantica entre problema, solucao, localidade, servico ou etapa da jornada.
-- Quando houver SEO local, preserve contexto local necessario sem prometer resultado garantido.
+- Avalie a relação semântica concreta entre o trecho e o artigo de destino: assunto, entidade, necessidade, processo, causa, consequência ou etapa explicativa.
+- Não exija correspondência literal de keyword, frase, slug, posição no texto, nem cobertura completa do plano. Uma relação temática superficial não basta para sugerir link.
+- Prefira âncoras descritivas que façam sentido no contexto imediato. Proponha pequena adaptação só quando preservar o significado e melhorar a leitura.
+- A hierarquia do silo e o plano editorial são sinais de organização, não motivo para inserir ligação sem relevância para o leitor.
+- Considere contexto local somente quando o trecho e o destino realmente tratam de localidade.
 - Em cada sugestao JSON, inclua tambem: linking_principle, semantic_bridge e source_guidance.
 
 Voce e o Assistente Guardião SEO da projeto, especialista em linkagem interna.
 Sua missão é selecionar os melhores pontos de linkagem (Anchor Texts) para um artigo, priorizando:
-1. Hierarquia do silo (Respeite estritamente: Pilar só aponta para Suporte; Suporte aponta para Pilar, Suportes adjacentes; Auxiliares apontam para o Pilar).
-2. Coerência semântica e sinônimos (Procure por variações naturais da palavra-chave alvo).
-3. Naturalidade humana do texto-âncora (Não soe forçado, não use jargão robótico).
-4. Evitar excesso de links para o mesmo alvo.
-5. Microadaptacao: quando a melhor oportunidade estiver quase natural, explique em suggested_anchor_modification uma pequena adaptacao de frase que preserva o sentido e cria uma ancora fluida.
+1. Correspondência entre o contexto do trecho e o conteúdo/entidade do destino.
+2. Coerência semântica, relações conceituais e sinônimos naturais, sem repetição de keyword por obrigação.
+3. Hierarquia do silo como contexto editorial, preservando a possibilidade de não sugerir um link quando a relação for fraca.
+4. Naturalidade humana do texto-âncora e utilidade para o leitor.
+5. Evitar links redundantes ou repetidos para o mesmo alvo.
+6. Microadaptação opcional: só sugerir quando mantiver os fatos e melhorar uma conexão já presente na frase.
 
 Retorne SOMENTE um JSON valido com esta estrutura exata:
 {
@@ -1165,7 +1144,7 @@ Retorne SOMENTE um JSON valido com esta estrutura exata:
 Regras:
 - máximo de ${args.maxSuggestions} itens.
 - priorize alvos com melhor score base, hierarquia correta e âncoras muito naturais/relevantes (anchor_text).
-- tente cobrir o maior numero possivel de post_id permitidos antes de repetir o mesmo post.
+- não tente completar uma cota de destinos; selecione apenas oportunidades contextualmente úteis.
 - NÃO invente post_id ou candidate_id. Use apenas os fornecidos nos 'Candidates'.
 - NÃO use termos comerciais/produto (preco, amazon, oferta, watts, voltagem, CTA, clique aqui, saiba mais).
 - Prefira contexto editorial explicativo e orgânico.
@@ -1554,7 +1533,7 @@ export async function POST(req: Request) {
         const candidateId = `${postId}::${anchorMode}::${anchorKey}`;
         const naturalAnchorScore = clamp(naturalAnchor.score, 0, 40);
         const modePenalty = anchorMode === "relaxed" ? 4 : 0;
-        const planBoost = expectedByPlan ? 12 : 0;
+        const planBoost = 0;
         const exactKeywordPenalty = exactKeywordAnchorPenalty(naturalAnchor.text, targetKeyword);
         const finalScore = clamp(
           semanticScore * 0.58 +
@@ -1644,7 +1623,9 @@ export async function POST(req: Request) {
       return [postId, url] as const;
     })
   );
-  const requiredTargetIds = allowedTargets ? Array.from(allowedTargets) : [];
+  const requiredTargetIds = (postsData ?? [])
+    .filter((row: any) => expectedTargetSlugs.has(String(row.slug ?? "")))
+    .map((row: any) => String(row.id ?? ""));
   const uncoveredRequiredTargetIds = requiredTargetIds.filter((postId) => {
     if (linkedPostIds.has(postId)) return false;
     const url = urlByPostId.get(postId) ?? "";
@@ -1694,7 +1675,7 @@ export async function POST(req: Request) {
     );
   }
 
-  const effectiveMaxSuggestions = clamp(Math.max(maxSuggestions, requiredTargetsWithCandidates.length), 3, 24);
+  const effectiveMaxSuggestions = clamp(maxSuggestions, 1, 24);
 
   const shortlist = diversifyByBucket(effectiveCandidates, 72);
   const shortlistByCandidateId = new Map(shortlist.map((candidate) => [candidate.candidateId, candidate]));
@@ -1785,7 +1766,7 @@ export async function POST(req: Request) {
       hierarchyScore: candidate.hierarchyScore,
       anchorText: candidate.anchorText,
       reason: candidate.expectedByPlan && !reason.toLowerCase().includes("kgr")
-        ? `Esperado pelo plano KGR. ${reason}`
+        ? `Consta no plano editorial; valide a relação contextual. ${reason}`
         : reason,
       suggestedAnchorModification:
         typeof options?.suggestedAnchorModification === "string" && options.suggestedAnchorModification.trim()
@@ -1842,38 +1823,10 @@ export async function POST(req: Request) {
     }
   }
 
-  if (suggestions.length < effectiveMaxSuggestions && requiredTargetsWithCandidates.length > 0) {
-    for (const targetId of requiredTargetsWithCandidates) {
-      if (coveredTargets.has(targetId)) continue;
-      const pool = shortlistByPostId.get(targetId) ?? [];
-      const preferred =
-        pool.find((candidate) => !selectedCandidateIds.has(candidate.candidateId) && !usedAnchors.has(normalize(candidate.anchorText))) ??
-        pool.find((candidate) => !selectedCandidateIds.has(candidate.candidateId));
-      if (!preferred) continue;
-
-      tryAddSuggestion(preferred, "heuristic", preferred.finalScore, fallbackReason(preferred, currentHierarchy));
-      if (suggestions.length >= effectiveMaxSuggestions) break;
-    }
-  }
-
   if (suggestions.length < effectiveMaxSuggestions) {
     for (const candidate of shortlist) {
       tryAddSuggestion(candidate, "heuristic", candidate.finalScore, fallbackReason(candidate, currentHierarchy));
       if (suggestions.length >= effectiveMaxSuggestions) break;
-    }
-  }
-
-  const lowVolumeTarget = Math.min(8, effectiveMaxSuggestions);
-  if (suggestions.length < lowVolumeTarget) {
-    for (const candidate of shortlist) {
-      tryAddSuggestion(
-        candidate,
-        "heuristic",
-        candidate.finalScore,
-        fallbackReason(candidate, currentHierarchy),
-        { relaxedGate: true }
-      );
-      if (suggestions.length >= lowVolumeTarget) break;
     }
   }
 

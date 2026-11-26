@@ -39,6 +39,10 @@ export function inferEditorLinkType(attrs: Record<string, unknown>, href: string
   if (entity === "about" || rel.includes("about")) return "about";
   if (entity === "mention" || rel.includes("mention")) return "mention";
   const explicit = attrs["data-link-type"];
-  if (["external", "affiliate", "about", "mention"].includes(String(explicit))) return explicit as EditorLinkType;
-  return rel.includes("sponsored") ? "affiliate" : "external";
+  // Ignore legacy affiliate type flags unless the editor explicitly confirmed a non-Amazon affiliate.
+  const affiliateConfirmed = attrs["data-affiliate-confirmed"] === true || String(attrs["data-affiliate-confirmed"]).toLowerCase() === "true";
+  if (explicit === "affiliate" && affiliateConfirmed) return "affiliate";
+  if (["external", "about", "mention"].includes(String(explicit))) return explicit as EditorLinkType;
+  // Sponsored marks a compensated relationship, not an affiliate program.
+  return "external";
 }

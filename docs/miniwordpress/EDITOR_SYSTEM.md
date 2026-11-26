@@ -8,6 +8,8 @@ Preview externo em 23/10/2026: `/admin/preview/[postId]` mantém autenticação 
 
 Este documento define o editor de posts do Mini WordPress.
 
+Atualização 26/11/2026: o salvamento do editor usa `updated_at` como versão esperada e rejeita gravações feitas sobre uma versão anterior. Em conflito entre abas, preserva o conteúdo local para cópia e interrompe o autosave até recarregar. O alt text da capa e das imagens existentes é dado editorial: não preencher nem substituir uma descrição personalizada pelo H1; só usar descrição quando o editor a receber explicitamente.
+
 O editor e a principal estacao de trabalho do sistema. Ele mistura uma area publica da marca, onde o artigo e editado/visualizado, com paineis administrativos do Mini WordPress. Essa separacao e obrigatoria.
 
 Atualizacao projeto 2026-05-18: o editor inclui ferramentas de revisao SEO por KGR, Drive support, Guardiao SEO com brief para GPT, Duplicacao Interna acionavel, Links Internos IA e Agente Visual manual.
@@ -165,6 +167,10 @@ Regras:
 - Considerar hierarquia do silo.
 - Permitir sugestao de pequena mudanca na frase para encaixar link.
 - Explicar por que o link ajuda o silo.
+- Tratar plano editorial e hierarquia do silo como contexto de revisão, nunca como cota ou obrigação de link.
+- Sugerir somente quando o trecho e o destino tiverem relação semântica clara e útil para o leitor; permitir destinos do mesmo silo sem restringir a linkagem a pilar, suporte adjacente ou posição fixa.
+- Usar âncoras descritivas que façam sentido no trecho; correspondência literal de keyword, cobertura do plano e zona do texto não são metas.
+- Exibir destinos sem link como oportunidades a avaliar, não como erros automáticos.
 
 Separacao atual:
 
@@ -182,6 +188,7 @@ No projeto ele deve mostrar:
 - Checks de silo, E-E-A-T/YMYL, SEO local e anticanibalizacao.
 - Links internos no meio/final com anchors curtas.
 - Botao `Copiar relatorio para GPT`, contendo resumo LSI/PNL, acoes, anchors, E-E-A-T/YMYL e instrucao para usar junto com Duplicacao Interna.
+- Atualização semântica: diagnosticar intenção, entidades, relações, contexto e utilidade. Termos relacionados, LSI/PNL e percentuais são pistas, não metas. Não exigir keyword exata, densidade, seções ou links; sinalizar canibalização somente com sobreposição real de intenção/conteúdo. Localidade, E-E-A-T e YMYL só entram quando pertinentes ao tema.
 
 ## Duplicacao Interna
 

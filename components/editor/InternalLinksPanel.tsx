@@ -480,21 +480,21 @@ export function InternalLinksPanel() {
       {planLinks ? (
         <div className="rounded-[12px] border border-(--border) bg-(--surface) p-2 text-[10px] text-(--muted)">
           <div className="flex items-center justify-between">
-            <span className="font-semibold uppercase text-(--text)">Plano KGR</span>
-            <span className={planLinks.coverageScore >= 80 ? "text-(--admin-positive)" : "text-(--admin-warning)"}>
-              {planLinks.present.length}/{planLinks.expectedTotal} links
+            <span className="font-semibold uppercase text-(--text)">Plano editorial (referência)</span>
+            <span className="text-(--muted)">
+              {planLinks.present.length}/{planLinks.expectedTotal} destinos linkados
             </span>
           </div>
           {planLinks.missing.length > 0 ? (
             <div className="mt-1 line-clamp-3">
-              Faltando:{" "}
+              Sem link identificado; avaliar pertinência:{" "}
               {planLinks.missing
                 .slice(0, 4)
                 .map((item) => `${item.targetSlug} (${item.anchor})`)
                 .join("; ")}
             </div>
           ) : (
-            <div className="mt-1 text-(--admin-positive)">Links esperados cobertos.</div>
+            <div className="mt-1">Todos os destinos previstos estão linkados.</div>
           )}
           {planLinks.duplicateTargetSlugs.length > 0 ? (
             <div className="mt-1 text-(--admin-warning)">
@@ -511,18 +511,18 @@ export function InternalLinksPanel() {
 
       {diagnostics ? (
         <div className="admin-ai-surface rounded-[12px] border border-(--border) bg-(--surface) p-2 text-[10px] text-(--muted)">
-          <div className="font-semibold uppercase text-(--text)">Diagnóstico LSI/PNL</div>
+          <div className="font-semibold uppercase text-(--text)">Diagnóstico semântico (referência)</div>
           <div>
-            Cobertura LSI:{" "}
-            <span className="font-semibold text-(--text)">{Math.round(diagnostics.semantic?.lsiCoverageScore ?? 0)}%</span>
+            Termos relacionados:{" "}
+            <span className="font-semibold text-(--text)">{Math.round(diagnostics.semantic?.lsiCoverageScore ?? 0)}% (indicador, sem meta)</span>
           </div>
           <div>
-            Estrutura PNL:{" "}
-            <span className="font-semibold text-(--text)">{Math.round(diagnostics.structure?.coverageScore ?? 0)}%</span>
+            Estrutura:{" "}
+            <span className="font-semibold text-(--text)">{Math.round(diagnostics.structure?.coverageScore ?? 0)}% (indicador, sem meta)</span>
           </div>
           {(diagnostics.semantic?.missingRelatedTerms?.length ?? 0) > 0 ? (
             <div className="line-clamp-2">
-              Termos faltando no texto: {diagnostics.semantic?.missingRelatedTerms?.slice(0, 4).join(", ")}
+              Conceitos relacionados para avaliar: {diagnostics.semantic?.missingRelatedTerms?.slice(0, 4).join(", ")}
             </div>
           ) : null}
           {(diagnostics.warnings?.length ?? 0) > 0 ? (
@@ -626,12 +626,12 @@ export function InternalLinksPanel() {
                   </button>
 
                   <div className="flex flex-wrap gap-2 text-[9px] text-(--muted)">
-                    <span>Semântica: {suggestion.semanticScore.toFixed(0)}%</span>
-                    <span>Hierarquia: {suggestion.hierarchyScore.toFixed(0)}</span>
+                    <span>Afinidade contextual: {suggestion.semanticScore.toFixed(0)}% (estimativa)</span>
+                    <span>Papel no silo: contexto</span>
                     <span>Posição do texto: {bucketLabel(suggestion.anchorBucket)}</span>
                     <span>Ocorrências: {occurrenceCount}</span>
                     {suggestion.position ? <span>Hierarquia: {roleLabel(suggestion.role, suggestion.position)}</span> : null}
-                    {suggestion.expectedByPlan ? <span className="text-(--admin-positive)">Esperado KGR</span> : null}
+                    {suggestion.expectedByPlan ? <span className="text-(--muted)">Destino do plano</span> : null}
                     {suggestion.alreadyLinked ? <span className="text-(--admin-warning)">Já linkado</span> : null}
                   </div>
 

@@ -21,6 +21,10 @@ A detecção anterior buscava amazon., amzn.to ou a.co como trechos de texto na 
 
 Nenhum artigo real foi alterado em massa. Para gravar a limpeza em um link antigo, feche e reabra o Super Link, confira Interno e clique em Aplicar link; depois salve o artigo. A importação de HTML também limpa a falsa afiliação nos links da própria marca.
 
+## Classificação de referências externas (26/11/2026)
+
+O diálogo também precisa tratar links antigos de domínios externos que tinham recebido `data-link-type="affiliate"` e `rel="sponsored nofollow"` pela inferência anterior. Para links não Amazon, a classificação salva como afiliado só é válida com `data-affiliate-confirmed="true"`, gravado quando a pessoa escolhe Afiliado no editor. Marcações antigas sem essa confirmação abrem como Externo e, ao aplicar, limpam os atributos afiliados herdados. Referências patrocinadas podem continuar usando `rel="sponsored"` sem serem classificadas como afiliadas. Domínios Amazon seguem automáticos.
+
 ## Validação
 
 - Quatro testes Node passaram: domínios reais e falsos positivos, URLs internas absolutas/relativas, importação/renderização e auditoria de links em HTML/JSON.

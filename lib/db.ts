@@ -1026,6 +1026,7 @@ export async function adminCreateDraftPost(args: {
 
 export async function adminUpdatePost(args: {
   id: string;
+  expected_updated_at?: string;
   silo_id?: string | null;
   title?: string;
   seo_title?: string | null;
@@ -1064,9 +1065,10 @@ export async function adminUpdatePost(args: {
   content_json?: any;
   content_html?: string;
   amazon_products?: any;
-}): Promise<void> {
+}): Promise<string | null> {
   const database = await getAdminDatabaseClient();
-  const now = new Date().toISOString();
+  const expectedTime = args.expected_updated_at ? Date.parse(args.expected_updated_at) : Number.NaN;
+  const now = new Date(Math.max(Date.now(), Number.isFinite(expectedTime) ? expectedTime + 1 : 0)).toISOString();
 
   const update: Record<string, any> = {
     updated_at: now,
@@ -1131,29 +1133,38 @@ export async function adminUpdatePost(args: {
 
   let body: Record<string, any> = { ...update };
   for (let i = 0; i < 10; i++) {
-    const { error } = await database
+    let query = database
       .from("posts")
       .update(body)
       .eq("id", args.id);
+    if (args.expected_updated_at) query = query.eq("updated_at", args.expected_updated_at);
+    const { data, error } = await query.select("id,updated_at").maybeSingle();
 
-    if (!error) return;
+    if (!error) {
+      if (args.expected_updated_at && !data) return null;
+      return typeof data?.updated_at === "string" ? data.updated_at : now;
+    }
 
     const missingColumn = getMissingColumnFromError(error);
     if (missingColumn && missingColumn in body) {
       const { [missingColumn]: _, ...rest } = body;
       body = rest;
-      if (Object.keys(body).length === 0) return;
+      if (Object.keys(body).length === 0) return now;
       continue;
     }
 
     throw normalizeDbError(error);
   }
 
-  const { error: lastError } = await database
+  let finalQuery = database
     .from("posts")
     .update(body)
     .eq("id", args.id);
+  if (args.expected_updated_at) finalQuery = finalQuery.eq("updated_at", args.expected_updated_at);
+  const { data, error: lastError } = await finalQuery.select("id,updated_at").maybeSingle();
   if (lastError) throw normalizeDbError(lastError);
+  if (args.expected_updated_at && !data) return null;
+  return typeof data?.updated_at === "string" ? data.updated_at : now;
 }
 
 export async function adminPublishPost(args: { id: string; published: boolean }): Promise<void> {

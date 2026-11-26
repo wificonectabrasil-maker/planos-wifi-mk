@@ -12,6 +12,8 @@ Por orientação posterior do responsável, `/blog` deixa de ser índice e redir
 
 Este documento define o sistema de silos, arquitetura editorial, SEO tecnico e auditorias do Mini WordPress.
 
+Política semântica atualizada em 26/11/2026: hierarquia e plano editorial orientam a arquitetura, mas não obrigam a inserir links. O revisor avalia destinos do silo pela relação entre assunto, entidades, intenção e trecho; termos ou temas compartilhados não bastam. Âncoras exatas, posições fixas, metas de cobertura e densidade não são critérios de qualidade. Alertas de link ausente são oportunidades para avaliação contextual. Canibalização exige sobreposição real de intenção e conteúdo.
+
 O silo e a unidade central de organizacao editorial. Cada marca pode ter silos diferentes, mas a logica de gerenciamento, auditoria e linkagem pertence ao Core.
 
 Atualizacao projeto 2026-05-18: o projeto usa uma fonte KGR local com 4 silos e 21 artigos, enriquecida por Drive support curado. O raio-x operacional esta em `projeto_BLOG_SEO_RAIOX.md`.

@@ -456,8 +456,8 @@ export function buildSemanticAnchorSuggestions(
         relationship: link.relationship,
         status,
         anchorTerms,
-        preferredZones: ["middle", "final"] as Array<"middle" | "final">,
-        insertionGuidance: `No meio ou final do artigo, preparar uma frase de continuidade usando ${termsText} para ${relationshipGuidance(link.relationship)}. Nao colar o slug inteiro nem forcar keyword exata.`,
+        preferredZones: [],
+        insertionGuidance: `Destino previsto no plano: ${relationshipGuidance(link.relationship)}. Avaliar se existe no texto uma conexão contextual que ajude o leitor; usar ${termsText} apenas se a expressão couber naturalmente.`,
       };
     })
     .sort((a, b) => {
@@ -482,11 +482,11 @@ export function buildSemanticAnchorGptBrief(args: {
         : item.status === "weak_anchor"
           ? "ancora fraca"
           : "ja presente";
-    return `- ${item.targetTitle} (${statusLabel}): usar variacoes curtas como ${item.anchorTerms
+    return `- ${item.targetTitle} (${statusLabel}): considerar expressões como ${item.anchorTerms
       .slice(0, 4)
       .join(
         ", ",
-      )}. Inserir no meio/final quando a passagem pedir continuidade natural.`;
+      )}. Só criar ou alterar o link se a passagem já tiver relação contextual útil.`;
   });
 
   return [
@@ -494,12 +494,12 @@ export function buildSemanticAnchorGptBrief(args: {
     `Artigo: ${args.title}.`,
     args.keyword ? `Keyword/intencao: ${args.keyword}.` : "",
     "Use este brief junto com o relatorio de Duplicacao Interna e com o texto completo do artigo.",
-    "Objetivo: melhorar o conteudo inteiro preservando a intencao unica, reduzindo canibalizacao e preparando links internos naturais.",
-    "Links internos no meio/final:",
+    "Objetivo: melhorar o conteúdo preservando intenção, fatos e contexto útil. Plano e hierarquia orientam a revisão; não são cotas de links.",
+    "Destinos previstos no plano para avaliar, sem obrigação de inserir:",
     linkLines.length
       ? linkLines.join("\n")
-      : "- Sem link KGR prioritario neste momento; manter naturalidade editorial.",
-    "Instrucoes: nao usar slug completo como ancora; nao transformar todos os destinos em exact match; inserir palavras ou frases semanticas apenas onde o paragrafo ja aponta para aquele assunto.",
+      : "- Nenhum destino do plano identificado; manter naturalidade editorial.",
+    "Instruções: não usar slug completo como âncora, não transformar destinos em exact match e não criar links só para completar o plano. Priorizar relações semânticas claras no contexto imediato.",
   ]
     .filter(Boolean)
     .join("\n")
@@ -520,7 +520,7 @@ export function buildArticlePlanPromptContext(
     `Intencao unica: ${plan.uniqueIntent}.`,
     `Intencao de busca: ${plan.searchIntent}.`,
     `Ancora de entrada preferencial: ${plan.anchorIn}.`,
-    `Links esperados: ${plan.expectedLinks.map((link) => `${link.targetSlug} :: ${link.anchor}`).join(" | ")}.`,
+    `Destinos de referência do plano (avaliar pertinência contextual; não obrigatórios): ${plan.expectedLinks.map((link) => `${link.targetSlug} :: ${link.anchor}`).join(" | ")}.`,
   ].join("\n");
 }
 

@@ -360,6 +360,7 @@ function buildLinkMark(el: CheerioNode) {
       rel: internal ? null : rel ?? (isAffiliate ? "sponsored" : null),
       target: internal ? null : target,
       "data-link-type": inferredType,
+      "data-affiliate-confirmed": attribs["data-affiliate-confirmed"] === "true" ? "true" : null,
       "data-entity-type": internal ? null : dataEntityType,
       "data-entity": internal ? null : dataEntityType,
       "data-post-id": dataPostId,

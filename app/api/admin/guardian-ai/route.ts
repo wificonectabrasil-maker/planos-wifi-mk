@@ -1,4 +1,3 @@
-import { brandConfig } from "@/brand.config";
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/admin/auth";
 import { buildGeminiGenerateContentUrl, getGeminiApiKey } from "@/lib/ai/gemini";
@@ -18,30 +17,30 @@ import { buildEditorialManifestoStrategy } from "@/lib/editorial/manifesto-strat
 
 export const runtime = "nodejs";
 
-const PROMPT = `Você é o Guardião SEO do projeto ${brandConfig.name}.
-Nicho: ${brandConfig.niche || "adapte ao tema do artigo"}.
-Tom: ${brandConfig.tone.join(", ")}.
-Fontes: ${brandConfig.sourcePolicy}.
-Diretrizes adicionais: ${brandConfig.manifesto.join("; ")}.
-Avalie intenção de busca, clareza, estrutura, fontes verificáveis, autoria real, anticanibalização e links internos naturais. Evite repetição forçada de palavras-chave e promessas sem evidências. Avalie SEO local somente quando pertinente ao artigo.
+const PROMPT = `Você é o Guardião SEO editorial do Mini WordPress.
+Use nicho, tom, fontes e diretrizes da marca como contexto, sem transformá-los em exigências universais.
+Avalie se o conteúdo responde à intenção real do leitor, desenvolve o tema com contexto, entidades e relações relevantes, mantém coerência entre título, seções e exemplos, e oferece informação útil, específica e verificável.
+Trate termos relacionados e diagnósticos de cobertura como pistas para revisão, nunca como cotas ou obrigação de inserir palavras. Não exija keyword exata, densidade, número fixo de seções ou links.
+Avalie links internos quando houver relação contextual útil entre os artigos; a hierarquia do silo orienta a análise, mas não justifica uma ligação artificial. Aponte canibalização apenas quando houver sobreposição real de intenção e conteúdo.
+Verifique autoria, fontes, riscos YMYL, SEO local e dados visuais apenas quando forem pertinentes ao tema. Preserve fatos, nuance, contexto local e descrições de imagem existentes; não invente experiência, fontes, credenciais ou resultados.
 
 Responda SOMENTE em JSON valido:
 {
   "analysis": "Resumo critico focado no guia editorial do projeto",
   "quick_fixes": ["ajuste 1 (fiel ao guia)", "ajuste 2"],
   "suggested_meta_description": "texto curto e claro",
-  "suggested_first_paragraph": "intro seguindo a Regra 8 (o que e / pra quem e / quando usar)",
+  "suggested_first_paragraph": "abertura direta, natural e adequada à intenção e ao contexto do artigo",
   "lsi_gaps": ["termos semanticos faltando"],
-  "pnl_missing_sections": ["secoes faltantes da estrutura"],
+  "pnl_missing_sections": ["contexto ou seção que pode estar ausente, se necessário para responder à intenção"],
   "priority_actions": ["acao 1", "acao 2"],
   "plan_checks": ["checagem do plano KGR"],
   "silo_checks": ["checagem de papel no silo, intencao unica e links"],
   "eeat_checks": ["checagem de confianca, autoria, fonte ou promessa sensivel"],
-  "local_seo_checks": ["checagem de SEO local quando houver clinica, bairro, cidade, mapa ou Google Business Profile"],
+  "local_seo_checks": ["checagem contextual de localidade quando o artigo tratar de região ou serviço local"],
   "anti_cannibalization_checks": ["risco de competicao interna e acao: diferenciar, mover, linkar, canonicalizar ou revisar"],
   "manifesto_checks": ["checagem de alinhamento com diretrizes adicionais do projeto"],
-  "bottom_funnel_actions": ["acao para puxar o texto para fundo de funil, dor real, SEO local/GEO e ativo proprietario"],
-  "strategic_reframe_brief": "brief curto com angulo obvio a evitar, dor a expor, reframe SEO local/GEO e autoria e fontes verificáveis",
+  "bottom_funnel_actions": ["proximo passo editorial apenas se útil para o leitor e adequado à intenção"],
+  "strategic_reframe_brief": "brief curto sobre lacuna contextual relevante, se houver, e como tratá-la sem desviar a intenção",
   "internal_link_anchor_suggestions": [
     {
       "targetSlug": "slug tecnico do destino",
@@ -49,8 +48,8 @@ Responda SOMENTE em JSON valido:
       "relationship": "pillar-to-support|support-to-pillar|support-to-support",
       "status": "missing|present|weak_anchor",
       "anchorTerms": ["frase curta sem hifen e sem slug completo"],
-      "preferredZones": ["middle", "final"],
-      "insertionGuidance": "orientacao curta para encaixar no meio/final sem forcar keyword"
+      "preferredZones": [],
+      "insertionGuidance": "orientação somente se houver uma oportunidade contextual natural"
     }
   ],
   "gpt_rewrite_brief": "brief compacto para colar no GPT junto com o artigo e o relatorio de Duplicacao Interna",
@@ -82,15 +81,15 @@ function buildGuardianRewriteBrief(args: {
     "# Brief Guardiao SEO para reescrita",
     `Artigo: ${args.title}.`,
     args.keyword ? `Keyword/intencao: ${args.keyword}.` : "",
-    "Use junto com a copia completa do artigo e com o relatorio de Duplicacao Interna. Reescreva preservando a intencao unica e sem apagar contexto local necessario.",
-    "Estrategia obrigatoria: diretrizes adicionais do projeto. Puxe o texto para fundo de funil, dor real, SEO local/GEO, E-E-A-T medico e ativo proprietario.",
+    "Use junto com a copia completa do artigo e com o relatorio de Duplicacao Interna. Preserve intenção, fatos, nuance, contexto útil e descrições de imagem existentes.",
+    "Revise entidades, relações entre conceitos, cobertura contextual e links internos naturais. Não acrescente termos, seções, links, apelos comerciais ou contexto local apenas para cumprir uma regra.",
     args.strategicReframeBrief,
     args.manifestoChecks.length ? `Manifesto: ${args.manifestoChecks.slice(0, 3).join(" | ")}` : "",
     args.bottomFunnelActions.length ? `Fundo de funil: ${args.bottomFunnelActions.slice(0, 4).join(" | ")}` : "",
-    args.lsiGaps.length ? `LSI a reforcar: ${args.lsiGaps.slice(0, 8).join(", ")}.` : "LSI: manter variacoes naturais sem stuffing.",
+    args.lsiGaps.length ? `Conceitos relacionados para avaliar (não inserir por obrigação): ${args.lsiGaps.slice(0, 8).join(", ")}.` : "Termos relacionados: preservar linguagem natural, sem stuffing.",
     args.pnlMissing.length
-      ? `PNL/estrutura faltante: ${args.pnlMissing.slice(0, 6).join(", ")}.`
-      : "PNL/estrutura: manter resposta direta, escaneabilidade e conclusao util.",
+      ? `Contexto ou estrutura a avaliar conforme a intenção: ${args.pnlMissing.slice(0, 6).join(", ")}.`
+      : "Estrutura: manter resposta clara e adequada à intenção.",
     args.priorityActions.length ? `Acoes prioritarias: ${args.priorityActions.slice(0, 4).join(" | ")}.` : "",
     args.eeatChecks.length ? `E-E-A-T/YMYL: ${args.eeatChecks.slice(0, 2).join(" | ")}` : "",
     args.localSeoChecks.length ? `SEO local: ${args.localSeoChecks.slice(0, 2).join(" | ")}` : "",
@@ -139,7 +138,7 @@ function sanitizeAnchorSuggestions(
           ? item.status
           : fallbackItem?.status ?? "missing") as SemanticAnchorSuggestion["status"],
         anchorTerms: anchorTerms.length ? anchorTerms : fallbackItem?.anchorTerms ?? [],
-        preferredZones: preferredZones.length ? preferredZones : fallbackItem?.preferredZones ?? ["middle", "final"],
+        preferredZones: preferredZones.length ? preferredZones : fallbackItem?.preferredZones ?? [],
         insertionGuidance: String(item?.insertionGuidance ?? fallbackItem?.insertionGuidance ?? "").trim(),
       };
     })
@@ -167,15 +166,15 @@ function buildLocalFallback(args: {
   const linkAnchorPriorities = args.anchorSuggestions.filter((item) => item.status !== "present").slice(0, 3);
 
   const quickFixes: string[] = [];
-  if (lsiGaps.length > 0) quickFixes.push(`Incluir termos relacionados ao tema: ${lsiGaps.slice(0, 3).join(", ")}.`);
-  if (pnlMissing.length > 0) quickFixes.push(`Adicionar secoes PNL ausentes: ${pnlMissing.join(", ")}.`);
+  if (lsiGaps.length > 0) quickFixes.push(`Avaliar se estes conceitos relacionados são relevantes e estão explicados: ${lsiGaps.slice(0, 3).join(", ")}.`);
+  if (pnlMissing.length > 0) quickFixes.push(`Avaliar se falta contexto para responder à intenção: ${pnlMissing.join(", ")}.`);
   if (args.diagnostics.coverage.repeatedTerms.length > 0) {
     const hot = args.diagnostics.coverage.repeatedTerms.slice(0, 2).map((item) => item.term).join(", ");
     quickFixes.push(`Reduzir repeticao de termos para evitar stuffing (${hot}).`);
   }
   if (linkAnchorPriorities.length) {
     quickFixes.push(
-      `Preparar links internos no meio/final: ${linkAnchorPriorities
+      `Avaliar oportunidades de links internos contextualmente úteis: ${linkAnchorPriorities
         .map((item) => `${item.targetTitle} com ${item.anchorTerms.slice(0, 2).join(" ou ")}`)
         .join("; ")}.`
     );
@@ -184,32 +183,32 @@ function buildLocalFallback(args: {
     quickFixes.push(args.visualDiagnostics.warnings[0]);
   }
   if (!quickFixes.length) {
-    quickFixes.push("Manter estrutura clara em H2/H3 com foco na intencao de busca.");
-    quickFixes.push("Expandir exemplos praticos e linguagem natural para reforcar NLP.");
+    quickFixes.push("Manter a estrutura clara e adequada à intenção do leitor.");
+    quickFixes.push("Desenvolver relações e exemplos apenas quando ajudarem a explicar o tema.");
   }
 
   const metaBase =
     args.metaDescription.trim() ||
-    `${args.keyword || args.title}: guia pratico com explicacoes claras, cuidados e comparacoes para decidir com seguranca.`;
+    `${args.keyword || args.title}: explicação clara e contextual para responder à dúvida do leitor.`;
 
-  const firstParagraphBase = `Se voce busca ${args.keyword || args.title}, este guia explica de forma direta como funciona, quando usar e quais cuidados evitar para ter resultado melhor.`;
+  const firstParagraphBase = `Este conteúdo explica ${args.keyword || args.title} e apresenta o contexto necessário para compreender o tema.`;
   const priorityActions = [
     args.manifestoStrategy.priorityAction,
-    ...(args.linkAudit?.missing.length ? ["Preparar ancoras semanticas no meio/final antes da revisao final."] : []),
+    ...(args.anchorSuggestions.some((item) => item.status !== "present") ? ["Revisar oportunidades de links internos com relação contextual clara."] : []),
     ...(args.visualDiagnostics.warnings.length ? ["Resolver pendencias de capa, alt text, OG ou imagem de corpo."] : []),
-    ...(lsiGaps.length ? ["Reforcar termos semanticos ausentes no corpo e nos H2/H3."] : []),
-    ...(pnlMissing.length ? ["Completar blocos PNL para cobrir toda a intencao da busca."] : []),
-    ...(frequentTerms.length ? [`Usar variacoes naturais como: ${frequentTerms.slice(0, 4).join(", ")}.`] : []),
+    ...(lsiGaps.length ? ["Verificar se conceitos relacionados relevantes estão explicados; não inserir termos por cota."] : []),
+    ...(pnlMissing.length ? ["Avaliar se falta contexto necessário para responder à intenção do artigo."] : []),
+    ...(frequentTerms.length ? [`Avaliar estas expressões já presentes como possíveis variações naturais: ${frequentTerms.slice(0, 4).join(", ")}.`] : []),
   ].slice(0, 4);
   const eeatChecks = [
-    "Conferir autoria, revisao, profundidade tecnica do SEO e demonstracao pratica de autoridade e EEAT do autor.",
+    "Conferir autoria e fontes quando forem necessárias para sustentar as afirmações deste tema.",
     args.driveSupport.sources.some((source) => source.tags.includes("ymyl"))
       ? "Verificar autoria, experiência e fontes primárias em temas sensíveis."
-      : "Sem sinal YMYL forte no trecho inicial analisado.",
+      : "Aplicar verificações adicionais de confiança somente se o tema exigir.",
   ];
   const localSeoChecks = [
-    "Quando citar bairro, cidade, mapa ou Google Business Profile, manter NAP, reputacao e servico/regiao coerentes.",
-    "Não prometer resultados garantidos; avaliar contexto local quando necessário.",
+    "Considerar contexto local somente quando for relevante para a intenção e para o tema do artigo.",
+    "Não prometer resultados sem evidências.",
   ];
   const antiCannibalizationChecks = [
     "Se o trecho pertencer melhor a outro artigo do silo, reduzir profundidade e criar link interno natural.",
@@ -220,7 +219,7 @@ function buildLocalFallback(args: {
   const strategicReframeBrief = args.manifestoStrategy.strategicReframeBrief;
 
   return {
-    analysis: `Cobertura LSI ${args.diagnostics.coverage.lsiCoverageScore}% e estrutura PNL ${args.diagnostics.structure.coverageScore}%. ${args.planContext.split("\n")[0]}`,
+    analysis: `Indicadores semânticos para consulta (não metas): termos ${args.diagnostics.coverage.lsiCoverageScore}%, estrutura ${args.diagnostics.structure.coverageScore}%. ${args.planContext.split("\n")[0]}`,
     quick_fixes: quickFixes.slice(0, 6),
     suggested_meta_description: truncate(metaBase, 155),
     suggested_first_paragraph: truncate(firstParagraphBase, 260),
@@ -229,15 +228,15 @@ function buildLocalFallback(args: {
     priority_actions: priorityActions,
     plan_checks: [
       args.linkAudit
-        ? `Links KGR: ${args.linkAudit.present.length}/${args.linkAudit.expectedTotal} presentes; ${args.linkAudit.missing.length} faltando.`
-        : "Plano KGR nao localizado para este artigo.",
+        ? `Referência do plano editorial: ${args.linkAudit.present.length}/${args.linkAudit.expectedTotal} destinos já linkados; ${args.linkAudit.missing.length} sem link identificado para avaliar conforme o contexto.`
+        : "Plano editorial não localizado; avaliar relações semânticas com base no conteúdo.",
       args.planContext,
     ],
     silo_checks: [
       args.linkAudit
-        ? `Cobertura do silo: ${args.linkAudit.coverageScore}% dos links esperados estao presentes.`
-        : "Sem plano KGR localizado; validar pilar/suporte manualmente.",
-      "Confirmar se o artigo tem intencao unica e nao responde por completo uma subintencao de outro post.",
+        ? `Plano editorial: ${args.linkAudit.missing.length} destinos sem link identificado; isso não é uma falha se não houver conexão útil para o leitor.`
+        : "Sem plano editorial localizado; usar o contexto do artigo e do silo como referência.",
+    "Confirmar se há sobreposição real de intenção e conteúdo com outro artigo; termos compartilhados, por si só, não indicam canibalização.",
     ],
     eeat_checks: eeatChecks,
     local_seo_checks: localSeoChecks,

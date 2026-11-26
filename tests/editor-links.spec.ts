@@ -7,6 +7,8 @@ import { renderEditorDocToHtml } from "../lib/editor/docRenderer";
 
 const ownUrl = "https://wificonecta.com.br/planos-de-internet/como-escolher-plano-internet-residencial";
 const sourceUrl = "https://www.gov.br/anatel/pt-br/consumidor/pesquisa";
+const clinicUrl = "https://clinicahumanita.com.br/quanto-custa-harmonizacao-facial-completa-guia-de-valores/";
+const affiliatePartnerUrl = "https://parceiro.example/oferta";
 
 async function openLink(page: Page, label: string) {
   const anchor = page.locator(".tiptap a").filter({ hasText: label }).first();
@@ -35,6 +37,8 @@ test("internal repairs and external Mention survive editing, saving, reopening a
     paragraph("necessidade e condições", ownUrl, { "data-link-type": "affiliate", rel: "sponsored nofollow noopener noreferrer", target: "_blank" }),
     paragraph("pesquisa da Anatel", sourceUrl, { "data-link-type": "mention", "data-entity": "mention", "data-entity-type": "mention", rel: "mention noopener noreferrer", target: "_blank" }),
     paragraph("ranking da Anatel", "https://informacoes.anatel.gov.br/paineis/acessos/ranking", { "data-link-type": "affiliate", rel: "sponsored nofollow", target: "_blank" }),
+    paragraph("Clínica Humanitá", clinicUrl, { "data-link-type": "affiliate", rel: "sponsored nofollow", target: "_blank" }),
+    paragraph("Parceiro com comissão", affiliatePartnerUrl, { "data-link-type": "external" }),
     paragraph("produto Amazon", "https://a.co/exemplo", { "data-link-type": "affiliate", rel: "sponsored nofollow", target: "_blank" }),
   ] };
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
@@ -63,6 +67,21 @@ test("internal repairs and external Mention survive editing, saving, reopening a
     const ranking = page.locator('.tiptap a').filter({ hasText: "ranking da Anatel" });
     await expect(ranking).toHaveAttribute("data-link-type", "mention");
     await expect(ranking).toHaveAttribute("rel", "mention noopener noreferrer");
+    dialog = await openLink(page, "Clínica Humanitá");
+    await expect(dialog.getByLabel("Tipo do link")).toHaveValue("external");
+    await expect(dialog.getByRole("switch", { name: "Sponsored (Afiliado)" })).toHaveAttribute("aria-checked", "false");
+    await dialog.getByRole("button", { name: "Aplicar link", exact: true }).click();
+    const clinic = page.locator('.tiptap a[href="' + clinicUrl + '"]');
+    await expect(clinic).toHaveAttribute("data-link-type", "external");
+    await expect(clinic).not.toHaveAttribute("data-affiliate-confirmed");
+    await expect(clinic).not.toHaveAttribute("rel", /sponsored|nofollow/);
+    dialog = await openLink(page, "Parceiro com comissão");
+    await dialog.getByLabel("Tipo do link").selectOption("affiliate");
+    await dialog.getByRole("button", { name: "Aplicar link", exact: true }).click();
+    const partner = page.locator('.tiptap a[href="' + affiliatePartnerUrl + '"]');
+    await expect(partner).toHaveAttribute("data-link-type", "affiliate");
+    await expect(partner).toHaveAttribute("data-affiliate-confirmed", "true");
+    await expect(partner).toHaveAttribute("rel", /sponsored/);
     dialog = await openLink(page, "produto Amazon");
     await expect(dialog.getByLabel("Tipo do link")).toHaveValue("affiliate");
     await expect(dialog.getByLabel("Tipo do link")).toBeDisabled();

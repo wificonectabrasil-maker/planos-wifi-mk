@@ -131,7 +131,7 @@ function buildActiveImageLibrary(
     seen.add(normalizedHeroUrl);
     nextImages.push({
       url: normalizedHeroUrl,
-      alt: String(heroImageAlt ?? currentHero?.alt ?? "").trim(),
+      alt: String(heroImageAlt?.trim() || currentHero?.alt || "").trim(),
       width: currentHero?.width,
       height: currentHero?.height,
       fileName: currentHero?.fileName,
@@ -145,7 +145,7 @@ function buildActiveImageLibrary(
     seen.add(image.url);
     nextImages.push({
       url: image.url,
-      alt: image.alt || current?.alt || "",
+      alt: current?.alt || image.alt || "",
       width: image.width ?? current?.width,
       height: image.height ?? current?.height,
       fileName: current?.fileName,
@@ -154,6 +154,16 @@ function buildActiveImageLibrary(
   });
 
   return nextImages;
+}
+
+function resolveHeroAlt(post: PostWithSilo) {
+  const explicitAlt = String(post.hero_image_alt ?? "").trim();
+  if (explicitAlt) return explicitAlt;
+  const heroUrl = String(post.hero_image_url ?? "").trim();
+  const heroAsset = Array.isArray(post.images)
+    ? (post.images as ImageAsset[]).find((image) => image.url === heroUrl)
+    : undefined;
+  return String(heroAsset?.alt ?? "").trim();
 }
 
 function areImageAssetsEqual(left: ImageAsset[], right: ImageAsset[]) {
@@ -427,10 +437,7 @@ function extractLinks(editor: Editor | null): LinkItem[] {
       if (!href) return true;
       const variant = String(attrs.variant ?? "");
       const isInternal = isInternalSiteHref(href, SITE_URL);
-      const isAmazon =
-        variant.startsWith("amazon") ||
-        String(attrs.rel ?? "").includes("sponsored") ||
-        isAmazonUrl(href);
+      const isAmazon = variant.startsWith("amazon") || isAmazonUrl(href);
       items.push({
         id: `${pos}-cta`,
         href,
@@ -790,7 +797,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
       scheduledAt: toLocalInput(post.scheduled_at),
       canonicalPath: resolvePostCanonicalPath(post.canonical_path, post.silo?.slug, post.slug),
       heroImageUrl: post.hero_image_url ?? "",
-      heroImageAlt: post.hero_image_alt ?? "",
+      heroImageAlt: resolveHeroAlt(post),
       ogImageUrl: post.og_image_url ?? "",
       images: Array.isArray(post.images) ? (post.images as ImageAsset[]) : [],
       authorName: eeatDefaults.authorName,
@@ -834,6 +841,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [links, setLinks] = useState<LinkItem[]>([]);
   const [saving, setSaving] = useState(false);
+  const postVersionRef = useRef(post.updated_at ?? "");
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [previewMode, setPreviewMode] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [pillarConflictPrompt, setPillarConflictPrompt] = useState<PillarConflictPrompt | null>(null);
@@ -854,6 +862,8 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
   const uploadDropRef = useRef<((file: File, pos?: number) => void) | null>(null);
   const autoTimer = useRef<NodeJS.Timeout | null>(null);
   const dirtyRef = useRef(false);
+  const postIdRef = useRef(post.id);
+  const versionConflictRef = useRef(false);
   const silosRefreshRef = useRef(false);
   const openedHighlightRef = useRef<string | null>(null);
   const autoUnlinkedOccurrenceRef = useRef<string | null>(null);
@@ -896,6 +906,10 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
   // HYDRATION: Sync state from 'post' prop if it changes
   useEffect(() => {
     if (!post) return;
+    if (post.id === postIdRef.current && dirtyRef.current) return;
+    postIdRef.current = post.id;
+    postVersionRef.current = post.updated_at ?? "";
+    versionConflictRef.current = false;
 
     // Parse meta from json if needed
     const metaFromJson = (post.content_json as any)?.meta ?? {};
@@ -922,7 +936,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
       scheduledAt: toLocalInput(post.scheduled_at),
       canonicalPath: resolvePostCanonicalPath(post.canonical_path, post.silo?.slug, post.slug),
       heroImageUrl: post.hero_image_url ?? "",
-      heroImageAlt: post.hero_image_alt ?? "",
+      heroImageAlt: resolveHeroAlt(post),
       ogImageUrl: post.og_image_url ?? "",
       images: Array.isArray(post.images) ? (post.images as ImageAsset[]) : [],
       authorName: nextEeatDefaults.authorName,
@@ -1311,7 +1325,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
   const uploadHero = useCallback(
     async (file: File) => {
       try {
-        const alt = metaRef.current.heroImageAlt || metaRef.current.title || "Hero image";
+        const alt = metaRef.current.heroImageAlt?.trim() || "";
         const metaData = await readImageMeta(file);
         const result = await uploadFile(file, { alt, kind: "hero", width: metaData.width, height: metaData.height });
         const nextImages = buildActiveImageLibrary(
@@ -1459,10 +1473,13 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
   const onUpdateImageAlt = useCallback(
     (url: string, alt: string) => {
       const nextImages = metaRef.current.images.map((image) => (image.url === url ? { ...image, alt } : image));
-      updateMeta({ images: nextImages });
+      handleMetaChange({
+        images: nextImages,
+        ...(metaRef.current.heroImageUrl === url ? { heroImageAlt: alt } : {}),
+      });
       updateImageBySrc(editor, url, { alt });
     },
-    [editor]
+    [editor, handleMetaChange]
   );
 
   const onRemoveImage = useCallback(
@@ -1918,6 +1935,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
         suppressConflictModal?: boolean;
       }
     ) => {
+      if (versionConflictRef.current) return;
       const statusToSave = nextStatus ?? metaRef.current.status;
       const canonicalPath = buildPostCanonicalPath(siloSlug, metaRef.current.slug);
       const role = metaRef.current.siloRole ?? "SUPPORT";
@@ -1978,6 +1996,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
 
       const payload = {
         id: post.id,
+        expected_updated_at: postVersionRef.current,
         silo_id: siloId,
         silo_role: role,
         silo_position: isPillarRole ? null : metaRef.current.siloPosition || null,
@@ -1997,7 +2016,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
         faq_json: post.faq_json == null && !(metaRef.current.faq?.length) ? null : (metaRef.current.faq ?? []),
         howto_json: post.howto_json == null && !(metaRef.current.howto?.length) ? null : (metaRef.current.howto ?? []),
         hero_image_url: metaRef.current.heroImageUrl || null,
-        hero_image_alt: metaRef.current.heroImageAlt || null,
+        hero_image_alt: activeImages.find((image) => image.url === metaRef.current.heroImageUrl)?.alt || null,
         og_image_url: metaRef.current.ogImageUrl || null,
         images: activeImages,
         author_name: metaRef.current.authorName || null,
@@ -2017,7 +2036,8 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
 
       setSaving(true);
       try {
-        await saveEditorPost(payload);
+        const saved = await saveEditorPost(payload);
+        if (saved?.updatedAt) postVersionRef.current = saved.updatedAt;
         setLastSavedAt(new Date());
         dirtyRef.current = false;
         setPillarConflictPrompt(null);
@@ -2038,6 +2058,11 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
         if (nextStatus) patch.status = nextStatus;
         updateMeta(patch);
       } catch (error: any) {
+        if (String(error?.message ?? "").includes("EDITOR_VERSION_CONFLICT")) {
+          versionConflictRef.current = true;
+          alert("Este artigo foi alterado em outra aba. Suas alterações continuam abertas aqui; copie o que precisa e recarregue antes de salvar novamente.");
+          return;
+        }
         const conflict = parsePillarConflictError(error);
         if (conflict) {
           if (!options?.suppressConflictModal) {
@@ -2071,7 +2096,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
     if (autoTimer.current) {
       clearTimeout(autoTimer.current);
     }
-    if (saving) return;
+    if (saving || versionConflictRef.current) return;
     if (!dirtyRef.current) return;
     autoTimer.current = setTimeout(() => {
       void savePost(undefined, { suppressConflictModal: true }).catch(() => undefined);

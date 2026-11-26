@@ -9,6 +9,7 @@ import { renderEditorDocToHtml } from "../lib/editor/docRenderer";
 const site = "https://wificonecta.com.br";
 const internal = site + "/planos-de-internet/como-escolher-plano-internet-residencial";
 const external = "https://www.gov.br/anatel/pt-br/consumidor/pesquisa";
+const clinicReference = "https://clinicahumanita.com.br/quanto-custa-harmonizacao-facial-completa-guia-de-valores/";
 
 test("Amazon detection checks the actual host instead of a.co substrings", () => {
   for (const href of ["https://amazon.com.br/dp/123", "https://www.amazon.com/dp/123", "https://smile.amazon.co.uk/item", "https://amzn.to/abc", "https://a.co/abc", "//www.amazon.de/item"]) assert.equal(isAmazonUrl(href), true, href);
@@ -19,18 +20,25 @@ test("canonical absolute links and relative links are internal while semantic ex
   for (const href of [internal, "/planos", "#secao", "//www.wificonecta.com.br/planos", "https://www.wificonecta.com.br/planos"]) assert.equal(isInternalSiteHref(href, site), true, href);
   for (const href of [external, "//example.com/planos", "https://wificonecta.com.br.evil.test/planos", "mailto:contato@example.com", ""]) assert.equal(isInternalSiteHref(href, site), false, href);
   assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", rel: "sponsored nofollow" }, internal, site), "internal");
+  assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", rel: "sponsored nofollow" }, clinicReference, site), "external");
+  assert.equal(inferEditorLinkType({ rel: "sponsored nofollow" }, clinicReference, site), "external");
+  assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", "data-affiliate-confirmed": "true", rel: "sponsored nofollow" }, clinicReference, site), "affiliate");
+  assert.equal(inferEditorLinkType({ "data-link-type": "external" }, "https://amazon.com.br/dp/123", site), "affiliate");
   assert.equal(inferEditorLinkType({ "data-entity": "mention", rel: "mention" }, external, site), "mention");
   assert.equal(inferEditorLinkType({ "data-entity": "about", rel: "about" }, external, site), "about");
 });
 
 test("HTML import and rendering preserve external Mention while clearing false affiliation on site links", () => {
-  const html = '<p>Veja <a href="' + internal + '" data-link-type="affiliate" target="_blank" rel="sponsored nofollow">necessidade e condições</a> e <a href="' + external + '" data-link-type="mention" data-entity="mention" data-entity-type="mention" rel="mention noopener noreferrer" target="_blank">pesquisa da Anatel</a>.</p>';
+  const html = '<p>Veja <a href="' + internal + '" data-link-type="affiliate" target="_blank" rel="sponsored nofollow">necessidade e condições</a> e <a href="' + clinicReference + '" data-link-type="affiliate" target="_blank" rel="sponsored nofollow">Clínica Humanitá</a> e <a href="' + external + '" data-link-type="mention" data-entity="mention" data-entity-type="mention" rel="mention noopener noreferrer" target="_blank">pesquisa da Anatel</a>.</p>';
   const imported = importContentorHtml(html);
   const $ = load(renderEditorDocToHtml(imported.doc));
   const own = $('a').filter((_i, el) => $(el).attr('href') === internal);
   assert.equal(own.attr('data-link-type'), "internal");
   assert.equal(own.attr('rel'), undefined);
   assert.equal(own.attr('target'), undefined);
+  const clinic = $('a').filter((_i, el) => $(el).attr('href') === clinicReference);
+  assert.equal(clinic.attr('data-link-type'), "external");
+  assert.equal(clinic.attr('data-affiliate-confirmed'), undefined);
   const mention = $('a').filter((_i, el) => $(el).attr('href') === external);
   assert.equal(mention.attr('data-link-type'), "mention");
   assert.equal(mention.attr('data-entity'), "mention");
