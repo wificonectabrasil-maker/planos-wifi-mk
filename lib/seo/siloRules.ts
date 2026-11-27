@@ -22,53 +22,55 @@ export const SILO_RULES = {
     // 2) LINKAGEM INTERNA (REGRAS DE OURO)
     // ========================================
     linking: {
-        // Suporte → Pilar
+        // Sugestao editorial: manter relacao com o pilar quando ela for util.
         supportToPillar: {
-            min: 1, // Obrigatório: todo suporte DEVE linkar para o pilar
-            max: 2, // Máximo 2 links (em pontos diferentes do texto)
-            mandatory: true,
+            min: 0,
+            max: null, // Sem cota; evitar repeticao artificial em cada texto.
+            mandatory: false,
+            recommendation: "Linkar quando o pilar ampliar o contexto para o leitor.",
         },
 
         // Pilar → Suportes
         pillarToSupports: {
-            coverage: 1.0, // 100% - pilar deve linkar para TODOS os suportes
-            mandatory: true,
+            coverage: null, // Avaliar cada destino pelo contexto e pela utilidade.
+            mandatory: false,
+            recommendation: "Referenciar os suportes que complementem a secao e a intencao.",
         },
 
         // Suporte → Suporte
         supportToSupport: {
-            max: 1, // Máximo 1 link entre suportes (controlado)
-            warning: "Evite criar teia de aranha entre suportes",
+            max: null,
+            warning: "Revise ligacoes repetitivas ou sem contexto; nao existe cota fixa por papel.",
         },
 
         // Cross-silo (entre silos)
         crossSilo: {
-            max: 2, // Máximo 2 links cross-silo (via pilares)
-            onlyPillars: true, // Apenas pilares podem cruzar silos
-            warning: "Cross-silo deve ser estratégico e mínimo",
+            max: null,
+            onlyPillars: false,
+            warning: "Links entre silos devem ser contextuais e claros para o leitor.",
         },
 
-        // Internos totais por post
+        // Internos totais por post: informacao para auditoria, sem metas de contagem.
         totalInternal: {
             post: {
-                min: 3,
-                ideal: 8,
-                max: 10, // Alerta acima de 10
-                warning: "Excesso de links dilui autoridade",
+                min: 0,
+                ideal: null,
+                max: null,
+                warning: "Investigue apenas padroes artificiais ou que prejudiquem a leitura.",
             },
             pillar: {
-                min: 3,
-                ideal: 15,
-                max: 25,
-                warning: "Organize por seções se ultrapassar 25",
+                min: 0,
+                ideal: null,
+                max: null,
+                warning: "Nao existe numero ideal fixo; mantenha navegacao util e legivel.",
             },
         },
 
         // Externos totais por post
         totalExternal: {
-            min: 1,
-            ideal: 5,
-            max: 8,
+            min: 0,
+            ideal: null,
+            max: null,
         },
     },
 
@@ -100,9 +102,8 @@ export const SILO_RULES = {
             strong: {
                 minScore: 70,
                 criteria: [
-                    "Contém termo-chave do destino",
-                    "Descreve claramente o tópico",
-                    "2-6 palavras descritivas",
+                    "Descreve o destino com clareza no contexto",
+                    "Usa linguagem natural; correspondencia exata nao e obrigatoria",
                 ],
             },
             medium: {
@@ -174,17 +175,17 @@ export const SILO_RULES = {
     },
 
     alerts: {
-        // Erros críticos (bloqueiam publicação em modo estrito)
+        // Sinais de revisao; nenhum padrao de arquitetura deve bloquear uma ligacao contextual.
         critical: [
             {
                 id: "SUPPORT_NO_PILLAR_LINK",
-                message: "Suporte sem link para o pilar",
-                severity: "error",
+                message: "Avaliar se o pilar complementa este suporte",
+                severity: "info",
             },
             {
                 id: "ORPHAN_POST",
-                message: "Post sem links de entrada (órfão)",
-                severity: "error",
+                message: "Pagina sem link interno de entrada; avaliar descoberta e navegacao",
+                severity: "warning",
             },
         ],
 
@@ -192,17 +193,17 @@ export const SILO_RULES = {
         strong: [
             {
                 id: "PILLAR_INCOMPLETE_COVERAGE",
-                message: "Pilar não linka para todos os suportes",
+                message: "Pilar sem referencias contextuais para alguns suportes",
                 severity: "warning",
             },
             {
                 id: "EXCESSIVE_OUTBOUND",
-                message: "Excesso de links de saída (diluição)",
+                message: "Revisar links de saida somente se houver padrao artificial ou ruido",
                 severity: "warning",
             },
             {
                 id: "SUPPORT_WEB",
-                message: "Muitas conexões entre suportes (teia)",
+                message: "Revisar conexoes entre suportes somente se nao forem uteis ao leitor",
                 severity: "warning",
             },
         ],
@@ -226,16 +227,15 @@ export const SILO_RULES = {
     // 7) FLUXO DE AUTORIDADE
     // ========================================
     authority: {
-        direction: "bottom-up", // Suportes → Pilar
+        direction: "contextual",
         validation: {
-            pillarHighestIn: true, // Pilar deve ter maior In do silo
-            supportsPushToPillar: true,
-            pillarDistributes: true,
+            pillarHighestIn: false,
+            supportsPushToPillar: false,
+            pillarDistributes: false,
         },
         rules: [
-            "Suportes empurram força para o pilar",
-            "Pilar distribui navegação e contexto",
-            "Suporte não deve competir com pilar em In",
+            "Hierarquia organiza o conteudo, mas nao determina a pertinencia de cada link",
+            "Cada ligacao deve ser compreensivel e util no contexto do leitor",
         ],
     },
 
@@ -243,15 +243,8 @@ export const SILO_RULES = {
     // 8) MODO ESTRITO (VALIDAÇÃO RÍGIDA)
     // ========================================
     strictMode: {
-        enabled: false, // Configurável por silo
-        rules: [
-            "Todo suporte DEVE ter 1 link para o pilar",
-            "Pilar DEVE linkar para 100% dos suportes",
-            "Cada suporte pode linkar para NO MÁXIMO 1 suporte irmão",
-            "Âncora genérica em link para pilar = ALERTA",
-            "Internos por suporte: máx 8",
-            "Pilar deve ser o maior receptor (maior In)",
-        ],
+        enabled: false,
+        rules: [],
     },
 } as const;
 
@@ -323,6 +316,12 @@ export function validateSiloStructure(counts: {
 }
 
 export function isGenericAnchor(anchor: string): boolean {
-    const normalized = anchor.toLowerCase().trim();
-    return SILO_RULES.anchors.generic.some((generic) => normalized.includes(generic));
+    const normalized = anchor
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    return SILO_RULES.anchors.generic.some((generic) => normalized === generic);
 }

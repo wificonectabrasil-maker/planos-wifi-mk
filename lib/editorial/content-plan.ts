@@ -317,14 +317,13 @@ export function buildExpectedLinkAudit(
       const normalized = normalizePlanText(link.anchor);
       return (
         !normalized ||
-        normalized.length < 8 ||
         ["clique aqui", "saiba mais", "leia mais", "aqui"].includes(normalized)
       );
     })
     .map((link) => ({
       href: link.href,
       anchor: link.anchor,
-      reason: "Ancora fraca para um link esperado do plano KGR.",
+      reason: "Âncora genérica; avalie uma descrição clara do destino no contexto da frase.",
     }));
 
   const coverageScore = plan.expectedLinks.length
@@ -510,17 +509,16 @@ export function buildArticlePlanPromptContext(
   plan: EditorialArticlePlan | undefined,
 ) {
   if (!plan) {
-    return "Plano KGR: artigo nao encontrado na fonte canonica local. Avalie com cautela e nao invente relacoes de silo.";
+    return "Contexto editorial local: artigo não mapeado. Não invente relações de silo nem trate a ausência do plano como falha.";
   }
 
   return [
-    `Plano KGR: ${plan.siloName} / ${plan.role} / posicao ${plan.position}.`,
+    `Contexto editorial (não é fator de ranqueamento): ${plan.siloName} / ${plan.role}.`,
     `Slug: ${plan.slug}.`,
-    `Keyword principal: ${plan.primaryKeyword}.`,
-    `Intencao unica: ${plan.uniqueIntent}.`,
-    `Intencao de busca: ${plan.searchIntent}.`,
-    `Ancora de entrada preferencial: ${plan.anchorIn}.`,
-    `Destinos de referência do plano (avaliar pertinência contextual; não obrigatórios): ${plan.expectedLinks.map((link) => `${link.targetSlug} :: ${link.anchor}`).join(" | ")}.`,
+    `Tema/consulta de referência: ${plan.primaryKeyword}.`,
+    `Intenção editorial: ${plan.uniqueIntent}.`,
+    `Necessidade de busca estimada: ${plan.searchIntent}.`,
+    `Destinos possíveis para avaliar somente se houver relação útil no contexto: ${plan.expectedLinks.map((link) => `${link.targetSlug} :: ${link.anchor}`).join(" | ")}.`,
   ].join("\n");
 }
 

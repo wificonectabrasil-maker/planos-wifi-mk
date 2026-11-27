@@ -174,9 +174,9 @@ Regras:
 
 Separacao atual:
 
-- Guardiao SEO sugere ancoras semanticas para preparar frases no meio/final do artigo.
+- Guardiao SEO sugere pontos naturais no texto, sem zona obrigatória.
 - Links Internos IA e a ferramenta de aplicacao/selecionamento preciso.
-- Duplicacao Interna pode recomendar linkar quando ha apoio sem concorrencia.
+- Duplicacao Interna pode apontar relações contextuais úteis; similaridade lexical sozinha não justifica ligação.
 
 ## Guardiao SEO
 
@@ -186,7 +186,7 @@ No projeto ele deve mostrar:
 
 - Diagnostico LSI/PNL.
 - Checks de silo, E-E-A-T/YMYL, SEO local e anticanibalizacao.
-- Links internos no meio/final com anchors curtas.
+- Links internos em qualquer ponto natural, com texto descritivo e útil para o leitor.
 - Botao `Copiar relatorio para GPT`, contendo resumo LSI/PNL, acoes, anchors, E-E-A-T/YMYL e instrucao para usar junto com Duplicacao Interna.
 - Atualização semântica: diagnosticar intenção, entidades, relações, contexto e utilidade. Termos relacionados, LSI/PNL e percentuais são pistas, não metas. Não exigir keyword exata, densidade, seções ou links; sinalizar canibalização somente com sobreposição real de intenção/conteúdo. Localidade, E-E-A-T e YMYL só entram quando pertinentes ao tema.
 
@@ -269,14 +269,10 @@ Ao interagir com as 3 opções de reescrita no `GuardianPanel`, o editor ProseMi
 
 ### 4. Integração Multicanal no Editor
 A geração de 3 variantes de melhoria foi acoplada a múltiplos pontos estratégicos do editor:
-- **Artigo/Alerta Encontrado (Guardião SEO)**: Alertas como densidade excessiva (`kw-stuffing`), palavra-chave no início e plano visual possuem o botão contextual **Sugerir Alternativas** para tratar os trechos em tempo real.
+- **Artigo/Alerta Encontrado (Guardião SEO)**: alertas locais se limitam a problemas técnicos/editoriais verificáveis, como imagem sem alt e qualificação de link afiliado. Posição de keyword, densidade, quantidade fixa de H2s ou cota/posição de links não geram nota nem alerta automático.
 - **Buscar e Linkar (`ArticleFindDialog`)**: O botão **Melhorar** com ícone `WandSparkles` ao lado de cada ocorrência de busca localiza o trecho, fecha o modal e abre o painel esquerdo do Guardião SEO carregando as alternativas estruturadas.
 - **Duplicação Interna (`ReviewPanel`)**: Na listagem de trechos redundantes de plágio interno, o botão **Sugerir Alternativas** executa o algoritmo `findContiguousTextPosition(editor, searchText)` para achar a posição exata da redundância no documento (mesmo cruzando tags HTML internas ou hiperlinks) e gerar sugestões personalizadas para reescrita estrutural direta.
 - **Atualização Direta de Metadados (`setMeta`)**: Para problemas relacionados a metadados (`title` e `metaDescription` na barra direita do editor), o painel intercepta o `activeSuggestion.targetField` e, em vez de injetar o texto no documento ProseMirror, aplica a melhoria diretamente ao estado reativo do formulário do artigo via `setMeta`, permitindo alteração com um único clique.
 
-### 5. Auditor Semântico Adaptativo PT-BR
-Para erradicar alertas falsos de "Palavra-chave não encontrada no início" ou no H1/H2 (ocasionados por quebras de tags internas como negrito/itálico e termos flexionados), a lógica em `useContentGuardian.ts` foi robustecida:
-- **Extração de Texto do Bloco**: Em vez de buscar em nós inline ProseMirror fragmentados, a análise extrai o `node.textContent` consolidado dos blocos principais (primeiro parágrafo e primeiro H2).
-- **Bypass de Placeholders/Linhas Vazias**: O auditor ignora blocos de texto semântico nulos, parágrafos vazios ou temporários (ex: tamanho menor que 15 caracteres ou iniciados por colchetes como `[PLANO VISUAL]`). Ele pesquisa o primeiro parágrafo *real* de conteúdo.
-- **Filtro de Stop Words**: Remove termos de ligação em português (`para, de, do, da, dos, das, em, um, uma, com, a, o, os, as, e, ou, por, sob, sobre, sua, seu, ao, aos, pelo, pela, num, numa, este, esta, aquele, aquela`) na avaliação de correspondência de palavras-chave de cauda longa.
-- **Stemming Flexional de Número**: Implementa correspondência inteligente para plural/singular em português (ex: `clinicas` casa com `clinica`, `pacientes` com `paciente` e vice-versa), garantindo validação perfeita sem impor repetições robóticas.
+### 5. Guardião sem nota de ranking
+O Guardião local não tenta reproduzir a classificação do Google. Ele mostra achados verificáveis e oportunidades de revisão, sem impor correspondência literal no título, primeiro parágrafo/H2 ou meta description, densidade, número fixo de seções, posição ou cota de links. O revisor usa intenção, entidade, trecho, relação semântica e clareza para o leitor; correspondência lexical é apenas um indício e não prova nem descarta relevância. Plano e hierarquia do silo são contexto editorial, nunca obrigação para inserir, manter ou remover um link.

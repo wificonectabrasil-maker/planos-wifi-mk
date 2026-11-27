@@ -69,14 +69,13 @@ export const EntityLink = Link.extend({
         },
       },
 
-      // Explicit non-Amazon affiliate selection; legacy type alone may be stale.
-      "data-affiliate-confirmed": {
+      // Distinguishes a deliberate editor choice from legacy auto-classification.
+      "data-affiliate-source": {
         default: null,
-        parseHTML: (element) => element.getAttribute("data-affiliate-confirmed"),
-        renderHTML: (attributes) =>
-          attributes["data-affiliate-confirmed"] === true || attributes["data-affiliate-confirmed"] === "true"
-            ? { "data-affiliate-confirmed": "true" }
-            : {},
+        parseHTML: (element) => element.getAttribute("data-affiliate-source"),
+        renderHTML: (attributes) => attributes["data-affiliate-source"] === "manual"
+          ? { "data-affiliate-source": "manual" }
+          : {},
       },
 
       // POST ID for Mentions

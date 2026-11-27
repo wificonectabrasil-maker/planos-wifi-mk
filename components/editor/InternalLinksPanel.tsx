@@ -14,9 +14,7 @@ type LinkSuggestion = {
   anchorBucket: "START" | "MID" | "END";
   role: "PILLAR" | "SUPPORT" | "AUX" | null;
   position: number | null;
-  score: number;
   semanticScore: number;
-  hierarchyScore: number;
   anchorText: string;
   reason: string;
   suggestedAnchorModification?: string;
@@ -68,12 +66,6 @@ function roleLabel(role: LinkSuggestion["role"], position: number | null) {
   if (role === "SUPPORT") return typeof position === "number" ? `Suporte #${position}` : "Suporte";
   if (role === "AUX") return typeof position === "number" ? `Aux #${position}` : "Aux";
   return "Sem papel";
-}
-
-function scoreTone(score: number) {
-  if (score >= 75) return "text-(--admin-positive)";
-  if (score >= 55) return "text-(--admin-warning)";
-  return "text-(--admin-danger)";
 }
 
 function bucketLabel(bucket: LinkSuggestion["anchorBucket"]) {
@@ -237,9 +229,7 @@ export function InternalLinksPanel() {
           anchorBucket: item.anchorBucket ?? "MID",
           role: item.role ?? null,
           position: typeof item.position === "number" ? item.position : null,
-          score: typeof item.score === "number" ? item.score : 0,
           semanticScore: typeof item.semanticScore === "number" ? item.semanticScore : 0,
-          hierarchyScore: typeof item.hierarchyScore === "number" ? item.hierarchyScore : 0,
           anchorText: item.anchorText,
           reason: typeof item.reason === "string" ? item.reason : "",
           suggestedAnchorModification:
@@ -252,7 +242,7 @@ export function InternalLinksPanel() {
           expectedByPlan: Boolean(item.expectedByPlan),
           alreadyLinked: Boolean(item.alreadyLinked),
         }))
-        .filter((item) => !item.alreadyLinked && item.score >= 4);
+        .filter((item) => !item.alreadyLinked);
       setSuggestions(nextSuggestions);
       setSource(String(json?.source || ""));
       setDiagnostics((json?.diagnostics as LinkSuggestionDiagnostics) ?? null);
@@ -346,8 +336,7 @@ export function InternalLinksPanel() {
 
   const buildAutoPlan = () => {
     const prioritized = suggestions
-      .filter((item) => !item.alreadyLinked)
-      .sort((a, b) => b.score - a.score);
+      .filter((item) => !item.alreadyLinked);
     const uniqueTargets = new Set(prioritized.map((item) => item.postId)).size;
     const planLimit = Math.min(6, Math.max(3, uniqueTargets));
 
@@ -497,13 +486,13 @@ export function InternalLinksPanel() {
             <div className="mt-1">Todos os destinos previstos estão linkados.</div>
           )}
           {planLinks.duplicateTargetSlugs.length > 0 ? (
-            <div className="mt-1 text-(--admin-warning)">
-              Duplicados: {planLinks.duplicateTargetSlugs.slice(0, 3).join(", ")}
+            <div className="mt-1 text-(--muted)">
+              Mais de uma referência ao mesmo destino (confira o contexto): {planLinks.duplicateTargetSlugs.slice(0, 3).join(", ")}
             </div>
           ) : null}
           {planLinks.outsideSilo.length > 0 ? (
-            <div className="mt-1 text-(--admin-warning)">
-              Fora do silo: {planLinks.outsideSilo.slice(0, 3).map((item) => item.targetSlug).join(", ")}
+            <div className="mt-1 text-(--muted)">
+              Destinos de outro silo (confira a relação): {planLinks.outsideSilo.slice(0, 3).map((item) => item.targetSlug).join(", ")}
             </div>
           ) : null}
         </div>
@@ -591,7 +580,7 @@ export function InternalLinksPanel() {
       <div className="admin-scrollbar max-h-[320px] space-y-2 overflow-y-auto">
         {!loading && filtered.length === 0 ? (
           <p className="py-4 text-center text-[10px] text-(--muted-2)">
-            Gere sugestões para ver links priorizados por hierarquia e semântica.
+            Gere sugestões para avaliar relação contextual e utilidade para o leitor; o papel no silo é só referência.
           </p>
         ) : null}
 
@@ -613,7 +602,6 @@ export function InternalLinksPanel() {
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <div className="flex flex-col items-end gap-0.5">
-                        <span className={`text-[11px] font-bold ${scoreTone(suggestion.score)}`}>{suggestion.score.toFixed(0)}%</span>
                         <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold ${roleBadge(suggestion.role)}`}>
                           {roleLabel(suggestion.role, suggestion.position)}
                         </span>
@@ -626,7 +614,7 @@ export function InternalLinksPanel() {
                   </button>
 
                   <div className="flex flex-wrap gap-2 text-[9px] text-(--muted)">
-                    <span>Afinidade contextual: {suggestion.semanticScore.toFixed(0)}% (estimativa)</span>
+                    <span>Similaridade temática automática: {suggestion.semanticScore.toFixed(0)}% (sinal para revisar, não nota de qualidade)</span>
                     <span>Papel no silo: contexto</span>
                     <span>Posição do texto: {bucketLabel(suggestion.anchorBucket)}</span>
                     <span>Ocorrências: {occurrenceCount}</span>

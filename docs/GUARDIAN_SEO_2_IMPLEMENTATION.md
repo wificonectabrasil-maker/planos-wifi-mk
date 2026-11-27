@@ -1,5 +1,7 @@
 # GUARDIÃO SEO 2.0 - Implementação Completa
 
+> **Nota de atualização (26/11/2026):** este documento registra uma versão anterior. Regras antigas de densidade, presença literal de keyword, contagem de seções, cobertura obrigatória de silo e pontuações determinísticas foram substituídas pelo padrão semântico do [sistema atual](miniwordpress/SILOS_AND_SEO_SYSTEM.md): intenção, contexto, relações entre conceitos, utilidade para o leitor e orientações oficiais do Google Search Central prevalecem. Use este arquivo apenas como histórico técnico; não restaure os critérios quantitativos descritos abaixo.
+
 ## ✅ Componentes Implementados
 
 ### 1️⃣ Terms/LSI 2.0 (`TermsPanel.tsx`)

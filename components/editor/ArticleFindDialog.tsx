@@ -98,7 +98,7 @@ function buildLinkAttrs(options: {
     target: shouldOpenInNewTab ? "_blank" : null,
     rel: Array.from(relTokens).join(" ") || null,
     "data-link-type": effectiveType,
-    "data-affiliate-confirmed": affiliate && !amazonLike ? "true" : null,
+    "data-affiliate-source": affiliate && !amazonLike ? "manual" : null,
     "data-post-id": null,
     "data-entity-type": null,
     "data-entity": null,

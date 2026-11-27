@@ -23,7 +23,7 @@ Nenhum artigo real foi alterado em massa. Para gravar a limpeza em um link antig
 
 ## Classificação de referências externas (26/11/2026)
 
-O diálogo também precisa tratar links antigos de domínios externos que tinham recebido `data-link-type="affiliate"` e `rel="sponsored nofollow"` pela inferência anterior. Para links não Amazon, a classificação salva como afiliado só é válida com `data-affiliate-confirmed="true"`, gravado quando a pessoa escolhe Afiliado no editor. Marcações antigas sem essa confirmação abrem como Externo e, ao aplicar, limpam os atributos afiliados herdados. Referências patrocinadas podem continuar usando `rel="sponsored"` sem serem classificadas como afiliadas. Domínios Amazon seguem automáticos.
+Links externos não Amazon só permanecem como Afiliado quando o editor registra a escolha explícita com `data-affiliate-source="manual"`. A marcação legada `data-affiliate-confirmed` foi removida como fonte de verdade porque versões anteriores podiam gravá-la durante a inferência automática. Assim, links antigos abrem como Externo e, ao aplicar, limpam os atributos herdados. `rel="sponsored"` representa uma relação patrocinada, mas sozinho não classifica um link como afiliado. Domínios Amazon seguem automáticos.
 
 ## Validação
 

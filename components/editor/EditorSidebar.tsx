@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, type DragEvent } from "react";
+import { useRef, type DragEvent } from "react";
 import { Calendar, Image as ImageIcon, Upload, User } from "lucide-react";
 import { EDITOR_AUTHOR_OPTIONS } from "@/lib/site/collaborators";
 
@@ -15,27 +15,6 @@ export type EditorMeta = {
   author: string;
   publicationDate: string;
 };
-
-function normalize(value: string) {
-  return value
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
-}
-
-function slugify(value: string) {
-  return normalize(value)
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-}
-
-function getFirstParagraph(html: string) {
-  const match = html.match(/<p[^>]*>(.*?)<\/p>/i);
-  if (!match) return "";
-  return match[1].replace(/<[^>]+>/g, "").trim();
-}
 
 export function EditorSidebar(props: {
   meta: EditorMeta;
@@ -57,37 +36,8 @@ export function EditorSidebar(props: {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const seoTitleCount = props.meta.seoTitle.length;
-  const seoTitleOk = seoTitleCount >= 30 && seoTitleCount <= 60;
 
   const metaCount = props.meta.metaDescription.length;
-  const metaOk = metaCount >= 120 && metaCount <= 160;
-
-  const density = useMemo(() => {
-    if (!props.meta.focusKeyword.trim()) return 0;
-    const wordList = props.contentText.trim().split(/\s+/).filter(Boolean);
-    if (!wordList.length) return 0;
-    const escaped = props.meta.focusKeyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const regex = new RegExp(escaped, "gi");
-    const matches = props.contentText.match(regex);
-    return (matches ? matches.length : 0) / wordList.length * 100;
-  }, [props.contentText, props.meta.focusKeyword]);
-
-  const densityOk = density >= 0.5 && density <= 2.0;
-
-  const score = useMemo(() => {
-    if (!props.meta.focusKeyword.trim()) return 0;
-    const keyword = normalize(props.meta.focusKeyword);
-    const inTitle = normalize(props.meta.title).includes(keyword);
-    const inSlug = props.meta.slug.includes(slugify(props.meta.focusKeyword));
-    const firstParagraph = getFirstParagraph(props.contentHtml);
-    const inFirst = normalize(firstParagraph).includes(keyword);
-    return (inTitle ? 40 : 0) + (inFirst ? 40 : 0) + (inSlug ? 20 : 0);
-  }, [props.contentHtml, props.meta.focusKeyword, props.meta.slug, props.meta.title]);
-
-  const keywordReady = props.meta.focusKeyword.trim().length > 0;
-  const inTitle = keywordReady && normalize(props.meta.title).includes(normalize(props.meta.focusKeyword));
-  const inSlug = keywordReady && props.meta.slug.includes(slugify(props.meta.focusKeyword));
-  const inFirst = keywordReady && normalize(getFirstParagraph(props.contentHtml)).includes(normalize(props.meta.focusKeyword));
 
   function handleFile(file: File) {
     const reader = new FileReader();
@@ -220,26 +170,8 @@ export function EditorSidebar(props: {
         </section>
 
         <section className="space-y-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-(--muted)">SEO (KGR)</p>
-
-          <div className="rounded-2xl border border-(--border) bg-(--surface) p-4">
-            <p className="text-xs text-(--muted)">Score</p>
-            <div className="mt-2 flex items-end gap-2">
-              <span className="text-2xl font-semibold text-(--text)">{score}</span>
-              <span className="text-xs text-(--muted)">/100</span>
-            </div>
-            <div className="mt-2 h-2 w-full rounded-full bg-(--surface-muted)">
-              <div
-                className="h-2 rounded-full bg-(--brand-accent)"
-                style={{ width: `${score}%` }}
-              />
-            </div>
-            <div className="mt-2 space-y-1 text-[11px] text-(--muted)">
-              <p className={inTitle ? "text-(--admin-positive)" : "text-(--muted)"}>Keyword no H1</p>
-              <p className={inFirst ? "text-(--admin-positive)" : "text-(--muted)"}>Keyword no primeiro parágrafo</p>
-              <p className={inSlug ? "text-(--admin-positive)" : "text-(--muted)"}>Keyword no slug</p>
-            </div>
-          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-(--muted)">SEO semântico</p>
+          <p className="text-[11px] leading-relaxed text-(--muted-2)">Tema e conceitos de referência ajudam a orientar a revisão; posição, frequência e score não são metas de qualidade ou ranking.</p>
 
           <div>
             <label className="text-[11px] font-semibold uppercase tracking-wide text-(--muted)">Palavra-chave</label>
@@ -247,14 +179,8 @@ export function EditorSidebar(props: {
               value={props.meta.focusKeyword}
               onChange={(e) => props.onFocusKeywordChange(e.target.value)}
               className="mt-2 w-full rounded-xl border border-(--border) bg-(--surface-muted) px-3 py-2 text-sm text-(--text) outline-none focus:border-(--muted)"
-              placeholder="KGR principal"
+              placeholder="Tema ou consulta de referência (opcional)"
             />
-            <div className="mt-2 flex items-center justify-between text-[10px]">
-              <span className="text-(--muted)">Densidade</span>
-              <span className={`font-semibold ${densityOk ? "text-(--admin-positive)" : "text-amber-600"}`}>
-                {density.toFixed(1)}%
-              </span>
-            </div>
           </div>
 
           <div>
@@ -265,8 +191,8 @@ export function EditorSidebar(props: {
               className="mt-2 w-full rounded-xl border border-(--border) bg-(--surface-muted) px-3 py-2 text-sm text-(--text) outline-none focus:border-(--muted)"
               placeholder="Título que aparece na busca"
             />
-            <p className={`mt-1 text-[10px] ${seoTitleOk ? "text-(--admin-positive)" : "text-rose-600"}`}>
-              {seoTitleCount}/60
+            <p className="mt-1 text-[10px] text-(--muted-2)">
+              {seoTitleCount} caracteres; o Google pode ajustar o título exibido.
             </p>
           </div>
 
@@ -279,19 +205,19 @@ export function EditorSidebar(props: {
               className="mt-2 w-full resize-none rounded-xl border border-(--border) bg-(--surface-muted) px-3 py-2 text-sm text-(--text) outline-none focus:border-(--muted)"
               placeholder="Resumo para o Google"
             />
-            <p className={`mt-1 text-[10px] ${metaOk ? "text-(--admin-positive)" : "text-rose-600"}`}>
-              {metaCount}/160
+            <p className="mt-1 text-[10px] text-(--muted-2)">
+              {metaCount} caracteres; o snippet pode variar conforme a busca.
             </p>
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold uppercase tracking-wide text-(--muted)">Palavras de apoio</label>
+              <label className="text-[11px] font-semibold uppercase tracking-wide text-(--muted)">Conceitos relacionados (opcionais)</label>
             <textarea
               value={props.supportingRaw}
               onChange={(e) => props.onSupportingChange(e.target.value)}
               rows={3}
               className="mt-2 w-full resize-none rounded-xl border border-(--border) bg-(--surface-muted) px-3 py-2 text-sm text-(--text) outline-none focus:border-(--muted)"
-              placeholder="Uma por linha"
+              placeholder="Um conceito por linha; use como referência, não como cota"
             />
           </div>
         </section>

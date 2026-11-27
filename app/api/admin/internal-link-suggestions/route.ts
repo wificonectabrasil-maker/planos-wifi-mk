@@ -53,8 +53,6 @@ type Candidate = {
   position: number | null;
   supportIndex: number | null;
   semanticScore: number;
-  hierarchyScore: number;
-  keywordScore: number;
   finalScore: number;
   expectedByPlan: boolean;
   alreadyLinked: boolean;
@@ -113,35 +111,6 @@ const GENERIC_ANCHORS = [
   "neste post",
 ];
 
-const WEAK_ANCHOR_PREFIXES = [
-  "total",
-  "descubra",
-  "conheca",
-  "veja",
-  "saiba",
-  "confira",
-  "melhores",
-  "melhor",
-];
-
-const COMMERCIAL_TERMS = [
-  "amazon",
-  "ver preco",
-  "preco",
-  "oferta",
-  "comprar",
-  "promo",
-  "cta",
-  "frete",
-  "parcel",
-  "produto",
-  "vendedor",
-  "patrocinado",
-  "sponsored",
-  "tag=",
-];
-
-const UNIT_REGEX = /\b\d+(?:[.,]\d+)?\s?(?:w|v|volts?|amp|a|ma|wh|ml|l|cm|mm|kg|g)\b/i;
 const MIN_SUGGESTION_SCORE = 6;
 const MIN_SUGGESTION_SEMANTIC = 1;
 
@@ -427,13 +396,7 @@ function extractPath(url: string) {
 function isGenericAnchorText(value: string) {
   const text = normalize(value);
   if (!text) return true;
-  return GENERIC_ANCHORS.some((item) => text === item || text.includes(item));
-}
-
-function startsWithWeakAnchorPrefix(value: string) {
-  const normalized = normalize(value);
-  if (!normalized) return true;
-  return WEAK_ANCHOR_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix} `));
+  return GENERIC_ANCHORS.some((item) => text === item);
 }
 
 function tokenizeAnchor(value: string) {
@@ -487,13 +450,11 @@ function bucketFromIndex(index: number, totalLength: number): "START" | "MID" | 
 }
 
 function isCommercialSentence(value: string) {
+  // Avoid promotional calls to action, but allow useful commercial facts and
+  // measurements when they are part of the article's actual topic.
   const text = normalize(value);
   if (!text) return false;
-  if (COMMERCIAL_TERMS.some((term) => text.includes(term))) return true;
-  if (UNIT_REGEX.test(value)) return true;
-  const commaCount = (value.match(/,/g) || []).length;
-  const numberCount = (value.match(/\d+/g) || []).length;
-  if (commaCount >= 2 && numberCount >= 1) return true;
+  if (/\b(clique aqui|saiba mais|compre agora|acesse agora)\b/.test(text)) return true;
   return false;
 }
 
@@ -585,17 +546,14 @@ function extractNaturalAnchorsForTarget(args: {
         if (raw.length > 72) continue;
 
         const rawWords = raw.split(" ").filter(Boolean);
-        if (rawWords.length < 2 || rawWords.length > 7) continue;
+        if (rawWords.length < 1 || rawWords.length > 7) continue;
         if (/[,:;()]/.test(raw)) continue;
-        if (startsWithWeakAnchorPrefix(raw)) continue;
         if (isGenericAnchorText(raw)) continue;
-        if (COMMERCIAL_TERMS.some((term) => normalize(raw).includes(term))) continue;
-        if (UNIT_REGEX.test(raw)) continue;
         if (startsWithWeakConnector(raw) || endsWithWeakConnector(raw)) continue;
 
         const phraseTokens = tokenizeAnchor(raw);
         const phraseSemanticTokens = tokenizeAnchorSemantic(raw);
-        if (phraseTokens.length < 2 || !phraseSemanticTokens.length) continue;
+        if (!phraseTokens.length || !phraseSemanticTokens.length) continue;
         if (!hasStrongToken(phraseTokens) && !hasStrongToken(phraseSemanticTokens)) continue;
 
         const uniquePhraseTokens = Array.from(new Set(phraseTokens));
@@ -605,7 +563,7 @@ function extractNaturalAnchorsForTarget(args: {
         const hasStrongOverlap =
           uniquePhraseTokens.some((token) => targetTokens.has(token) && token.length >= 6) ||
           uniquePhraseSemanticTokens.some((token) => targetSemanticTokens.has(token) && token.length >= 6);
-        if (overlap < 2 && !(overlap >= 1 && semanticOverlap >= 2 && hasStrongOverlap)) continue;
+        if (!(overlap >= 1 && hasStrongOverlap) && !(semanticOverlap >= 1 && hasStrongOverlap)) continue;
 
         const normalizedRaw = normalize(raw);
         if (!normalizedRaw) continue;
@@ -744,12 +702,9 @@ function extractRelaxedAnchorsForTarget(args: {
         if (raw.length > 90) continue;
 
         const rawWords = raw.split(" ").filter(Boolean);
-        if (rawWords.length < 2 || rawWords.length > 9) continue;
+        if (rawWords.length < 1 || rawWords.length > 9) continue;
         if (/[,:;()]/.test(raw)) continue;
-        if (startsWithWeakAnchorPrefix(raw)) continue;
         if (isGenericAnchorText(raw)) continue;
-        if (COMMERCIAL_TERMS.some((term) => normalize(raw).includes(term))) continue;
-        if (UNIT_REGEX.test(raw)) continue;
         if (startsWithWeakConnector(raw) || endsWithWeakConnector(raw)) continue;
 
         const phraseTokens = tokenizeAnchor(raw);
@@ -760,7 +715,7 @@ function extractRelaxedAnchorsForTarget(args: {
         const uniquePhraseSemanticTokens = Array.from(new Set(phraseSemanticTokens));
         const overlap = uniquePhraseTokens.filter((token) => targetTokens.has(token)).length;
         const semanticOverlap = uniquePhraseSemanticTokens.filter((token) => targetSemanticTokens.has(token)).length;
-        if (overlap < 1 && semanticOverlap < 2) continue;
+        if (overlap < 1 && !(semanticOverlap >= 1 && hasStrongToken(uniquePhraseSemanticTokens))) continue;
 
         const weighted = weightedTokenScore(uniquePhraseTokens, targetTokens);
         const semanticWeighted = weightedTokenScore(uniquePhraseSemanticTokens, targetSemanticTokens);
@@ -977,54 +932,6 @@ function getAllowedTargets(args: {
   return allowed;
 }
 
-function strictHierarchyScore(current: HierarchyEntry | null, target: HierarchyEntry | null) {
-  if (!current || !target) return 0;
-  if (current.role === "PILLAR" && target.role === "SUPPORT") return 24;
-  if (current.role === "SUPPORT" && target.role === "PILLAR") return 30;
-  if (
-    current.role === "SUPPORT" &&
-    target.role === "SUPPORT" &&
-    typeof current.supportIndex === "number" &&
-    typeof target.supportIndex === "number"
-  ) {
-    const distance = Math.abs(current.supportIndex - target.supportIndex);
-    if (distance === 1) return 18;
-  }
-  if (current.role === "AUX" && target.role === "PILLAR") return 20;
-  return 0;
-}
-
-function roleLabel(role: HierarchyEntry["role"], position: number | null) {
-  if (role === "PILLAR") return "Pilar";
-  if (role === "SUPPORT") return typeof position === "number" ? `Suporte ${position}` : "Suporte";
-  if (role === "AUX") return typeof position === "number" ? `Aux ${position}` : "Aux";
-  return "Sem papel";
-}
-
-function hierarchyReason(current: HierarchyEntry | null, target: HierarchyEntry | null) {
-  if (!current || !target) return "Considere o papel editorial do destino como contexto.";
-  const sourceLabel = roleLabel(current.role, current.position);
-  const targetLabel = roleLabel(target.role, target.position);
-  if (current.role === "PILLAR" && target.role === "SUPPORT") {
-    return `Relação editorial: ${sourceLabel} e ${targetLabel}; confirme a conexão semântica no trecho.`;
-  }
-  if (current.role === "SUPPORT" && target.role === "PILLAR") {
-    return `Relação editorial: ${sourceLabel} e ${targetLabel}; confirme a conexão semântica no trecho.`;
-  }
-  if (
-    current.role === "SUPPORT" &&
-    target.role === "SUPPORT" &&
-    typeof current.supportIndex === "number" &&
-    typeof target.supportIndex === "number"
-  ) {
-    return `Relação entre ${sourceLabel} e ${targetLabel}; a proximidade no silo não substitui relevância contextual.`;
-  }
-  if (current.role === "AUX" && target.role === "PILLAR") {
-    return `Relação editorial: ${sourceLabel} e ${targetLabel}; confirme a conexão semântica no trecho.`;
-  }
-  return `Contexto do silo: ${sourceLabel} -> ${targetLabel}; priorize a utilidade do link para o leitor.`;
-}
-
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -1042,55 +949,28 @@ function bucketLabel(bucket: Candidate["anchorBucket"]) {
   return "final";
 }
 
-function fallbackReason(candidate: Candidate, current: HierarchyEntry | null) {
-  const roleName =
-    candidate.role === "PILLAR"
-      ? "post pilar"
-      : candidate.role === "SUPPORT"
-        ? typeof candidate.position === "number"
-          ? `suporte ${candidate.position}`
-          : "post de suporte"
-        : "post auxiliar";
+function fallbackReason(candidate: Candidate) {
   const semantic = candidate.semanticScore.toFixed(0);
-  const rule = hierarchyReason(current, {
-    role: candidate.role,
-    position: candidate.position,
-    supportIndex: candidate.supportIndex,
-  });
-  const natural = `Ancora natural no ${bucketLabel(candidate.anchorBucket)} do artigo.`;
+  const natural = `Expressão encontrada no ${bucketLabel(candidate.anchorBucket)} do artigo; confira se ela ajuda o leitor a entender o destino.`;
   if (candidate.alreadyLinked) {
-    return `Ja existe link para ${roleName}. ${rule} ${natural} Afinidade semantica (${semantic}%).`;
+    return `Ja existe link para este destino. ${natural}`;
   }
-  return `${rule} ${natural} Afinidade semantica (${semantic}%).`;
+  return `${natural} Afinidade contextual estimada: ${semantic}%.`;
 }
 
-function buildLinkingPrinciple(candidate: Candidate, current: HierarchyEntry | null) {
-  const targetLabel = candidate.role === "PILLAR" ? "pilar" : candidate.role === "SUPPORT" ? "suporte" : "post auxiliar";
+function buildLinkingPrinciple(candidate: Candidate) {
   if (candidate.expectedByPlan) {
-    return `Destino previsto no plano editorial: considere o link apenas se houver uma ponte contextual útil para o leitor e para o ${targetLabel}.`;
+    return "O destino consta no plano editorial; mantenha a sugestão somente se a relação ajudar o leitor neste trecho.";
   }
-  return `${hierarchyReason(current, {
-    role: candidate.role,
-    position: candidate.position,
-    supportIndex: candidate.supportIndex,
-  })} A ancora deve conectar uma duvida do leitor ao proximo aprofundamento do silo.`;
+  return "Considere este destino apenas quando ampliar ou esclarecer a informação deste trecho.";
 }
 
 function buildSemanticBridge(candidate: Candidate) {
-  return `Ponte semantica no ${bucketLabel(candidate.anchorBucket)}: "${candidate.anchorText}" conecta o trecho atual a ${candidate.title} por problema, solucao, localidade, servico ou etapa de decisao.`;
+  return `No ${bucketLabel(candidate.anchorBucket)}, confira se "${candidate.anchorText}" esclarece a relação deste trecho com ${candidate.title}.`;
 }
 
 function buildSourceGuidance(sources: Array<{ title: string }>) {
   return sources.slice(0, 3).map((source) => source.title).join(" | ");
-}
-
-function exactKeywordAnchorPenalty(anchor: string, targetKeyword: string) {
-  const a = normalize(anchor);
-  const k = normalize(targetKeyword);
-  if (!a || !k) return 0;
-  if (a === k) return 10;
-  if (a.includes(k) && a.split(" ").length <= k.split(" ").length + 1) return 6;
-  return 0;
 }
 
 async function suggestWithAI(args: {
@@ -1123,9 +1003,9 @@ Voce e o Assistente Guardião SEO da projeto, especialista em linkagem interna.
 Sua missão é selecionar os melhores pontos de linkagem (Anchor Texts) para um artigo, priorizando:
 1. Correspondência entre o contexto do trecho e o conteúdo/entidade do destino.
 2. Coerência semântica, relações conceituais e sinônimos naturais, sem repetição de keyword por obrigação.
-3. Hierarquia do silo como contexto editorial, preservando a possibilidade de não sugerir um link quando a relação for fraca.
-4. Naturalidade humana do texto-âncora e utilidade para o leitor.
-5. Evitar links redundantes ou repetidos para o mesmo alvo.
+3. Naturalidade humana do texto-âncora e utilidade para o leitor.
+4. Evitar links redundantes ou repetidos para o mesmo alvo.
+5. Hierarquia do silo como metadado contextual, sem bloquear destinos ou superar a relevância semântica.
 6. Microadaptação opcional: só sugerir quando mantiver os fatos e melhorar uma conexão já presente na frase.
 
 Retorne SOMENTE um JSON valido com esta estrutura exata:
@@ -1143,14 +1023,13 @@ Retorne SOMENTE um JSON valido com esta estrutura exata:
 
 Regras:
 - máximo de ${args.maxSuggestions} itens.
-- priorize alvos com melhor score base, hierarquia correta e âncoras muito naturais/relevantes (anchor_text).
+- priorize alvos com melhor relevância semântica e âncoras naturais/descritivas (anchor_text); use o papel no silo apenas como contexto.
 - não tente completar uma cota de destinos; selecione apenas oportunidades contextualmente úteis.
 - NÃO invente post_id ou candidate_id. Use apenas os fornecidos nos 'Candidates'.
-- NÃO use termos comerciais/produto (preco, amazon, oferta, watts, voltagem, CTA, clique aqui, saiba mais).
 - Prefira contexto editorial explicativo e orgânico.
-- Se uma ancora exata parecer curta, generica ou incompleta, mantenha o candidate_id e use suggested_anchor_modification para orientar uma micro-reescrita da frase. Nao invente uma URL nova.
+- Se a âncora não deixar claro o destino neste contexto, use suggested_anchor_modification para sugerir uma pequena adaptação natural; não altere a frase só por ela ter poucas palavras e não invente uma URL nova.
 - Rejeite candidatos que so funcionariam com uma ancora artificial, mesmo que tenham score alto.
-- Respeite rigorosamente a hierarquia do silo (Pilar/Suporte/Aux).
+- Não force destinos nem ligações para cumprir a hierarquia ou o plano do silo.
 `;
 
   const payload = {
@@ -1173,20 +1052,7 @@ Regras:
       support_index: candidate.supportIndex,
       natural_anchor: candidate.anchorText,
       anchor_bucket: candidate.anchorBucket,
-      hierarchy_reason: hierarchyReason(
-        {
-          role: args.currentRole,
-          position: args.currentPosition,
-          supportIndex: args.currentSupportIndex,
-        },
-        {
-          role: candidate.role,
-          position: candidate.position,
-          supportIndex: candidate.supportIndex,
-        }
-      ),
       semantic_score: candidate.semanticScore,
-      hierarchy_score: candidate.hierarchyScore,
       final_score: candidate.finalScore,
       already_linked: candidate.alreadyLinked,
     })),
@@ -1506,14 +1372,6 @@ export async function POST(req: Request) {
       if (!naturalAnchors.length) return [];
 
       const semanticScore = semanticNlpScore(articleProfile, targetProfile);
-      const hierarchyScore = strictHierarchyScore(currentHierarchy, roleInfo ?? null);
-      const keywordScore = clamp(
-        (overlapRatio(targetProfile.keyTerms, articleProfile.keyTerms) * 0.6 +
-          overlapRatio(targetProfile.keyTerms, articleProfile.terms) * 0.4) *
-          100,
-        0,
-        100
-      );
       const duplicatePenalty = alreadyLinked ? 30 : 0;
       const anchorsByKey = new Map<string, NaturalAnchorOption>();
       naturalAnchors.forEach((naturalAnchor) => {
@@ -1534,16 +1392,12 @@ export async function POST(req: Request) {
         const naturalAnchorScore = clamp(naturalAnchor.score, 0, 40);
         const modePenalty = anchorMode === "relaxed" ? 4 : 0;
         const planBoost = 0;
-        const exactKeywordPenalty = exactKeywordAnchorPenalty(naturalAnchor.text, targetKeyword);
         const finalScore = clamp(
-          semanticScore * 0.58 +
-            hierarchyScore * 0.23 +
-            keywordScore * 0.08 +
-            naturalAnchorScore * 0.11 +
+          semanticScore * 0.7 +
+            (naturalAnchorScore / 40) * 100 * 0.3 +
             planBoost -
             duplicatePenalty -
-            modePenalty -
-            exactKeywordPenalty,
+            modePenalty,
           0,
           100
         );
@@ -1563,8 +1417,6 @@ export async function POST(req: Request) {
           position,
           supportIndex,
           semanticScore: Number(semanticScore.toFixed(1)),
-          hierarchyScore: Number(hierarchyScore.toFixed(1)),
-          keywordScore: Number(keywordScore.toFixed(1)),
           finalScore: Number(finalScore.toFixed(1)),
           expectedByPlan,
           alreadyLinked,
@@ -1577,7 +1429,7 @@ export async function POST(req: Request) {
           item &&
           item.anchorText &&
           item.anchorDiscriminativeScore >= (item.anchorMode === "relaxed" ? 0.8 : 1.1) &&
-          item.anchorText.split(" ").filter(Boolean).length >= 2
+          item.anchorText.split(" ").filter(Boolean).length >= 1
         )
     )
     .sort((a, b) => {
@@ -1599,7 +1451,7 @@ export async function POST(req: Request) {
       {
         ok: true,
         source: "empty",
-        message: "Nao encontrei ancoras naturais e especificas o suficiente para os alvos permitidos.",
+        message: "Nao encontrei uma oportunidade contextual clara entre as expressoes deste artigo e os destinos disponiveis. Revise manualmente apenas quando o link puder ajudar o leitor.",
         suggestions: [],
         diagnostics: {
           semantic: semanticDiagnostics.coverage,
@@ -1643,8 +1495,8 @@ export async function POST(req: Request) {
         source: "empty",
         message:
           uncoveredRequiredTargetIds.length > 0
-            ? "Nao encontrei novas ancoras naturais para os suportes ainda sem link."
-            : "Todos os alvos permitidos para este post ja estao linkados.",
+            ? "Nenhuma sugestão contextual clara foi encontrada. Os destinos do plano sem link são apenas referências, não uma instrução para acrescentar termos."
+            : "Todos os destinos permitidos para este post ja estao linkados.",
         suggestions: [],
         diagnostics: {
           semantic: semanticDiagnostics.coverage,
@@ -1659,7 +1511,7 @@ export async function POST(req: Request) {
           missingTargets: uncoveredRequiredTargetIds.length,
         },
         hierarchy: {
-          strict: true,
+          strict: false,
           currentRole,
           currentPosition,
           allowedTargets: allowedTargets ? allowedTargets.size : null,
@@ -1712,7 +1564,6 @@ export async function POST(req: Request) {
     anchorBucket: Candidate["anchorBucket"];
     score: number;
     semanticScore: number;
-    hierarchyScore: number;
     anchorText: string;
     reason: string;
     suggestedAnchorModification?: string;
@@ -1746,8 +1597,7 @@ export async function POST(req: Request) {
     if (candidate.semanticScore < minSemantic) return false;
     if (candidate.finalScore < minScore && score < minScore) return false;
     const anchorKey = normalize(candidate.anchorText);
-    const isCoverageMissing = !coveredTargets.has(candidate.postId);
-    if (anchorKey && usedAnchors.has(anchorKey) && !isCoverageMissing) return false;
+    if (anchorKey && usedAnchors.has(anchorKey)) return false;
 
     selectedCandidateIds.add(candidate.candidateId);
     if (anchorKey) usedAnchors.add(anchorKey);
@@ -1763,7 +1613,6 @@ export async function POST(req: Request) {
       anchorBucket: candidate.anchorBucket,
       score: Number(score.toFixed(1)),
       semanticScore: candidate.semanticScore,
-      hierarchyScore: candidate.hierarchyScore,
       anchorText: candidate.anchorText,
       reason: candidate.expectedByPlan && !reason.toLowerCase().includes("kgr")
         ? `Consta no plano editorial; valide a relação contextual. ${reason}`
@@ -1772,7 +1621,7 @@ export async function POST(req: Request) {
         typeof options?.suggestedAnchorModification === "string" && options.suggestedAnchorModification.trim()
           ? options.suggestedAnchorModification.trim().slice(0, 360)
           : undefined,
-      linkingPrinciple: (options?.linkingPrinciple || buildLinkingPrinciple(candidate, currentHierarchy)).slice(0, 360),
+      linkingPrinciple: (options?.linkingPrinciple || buildLinkingPrinciple(candidate)).slice(0, 360),
       semanticBridge: (options?.semanticBridge || buildSemanticBridge(candidate)).slice(0, 360),
       sourceGuidance: (options?.sourceGuidance || buildSourceGuidance(linksSupport.sources)).slice(0, 360),
       supportSources: linksSupport.sources.slice(0, 4).map((source) => source.title),
@@ -1807,7 +1656,7 @@ export async function POST(req: Request) {
       const confidenceRaw = Number(item?.confidence);
       const confidence = Number.isFinite(confidenceRaw) ? clamp(confidenceRaw, 0, 1) : 0.65;
       const blendedScore = Number(clamp(candidate.finalScore * 0.72 + confidence * 28, 0, 100).toFixed(1));
-      const reason = String(item?.reason ?? "").trim() || fallbackReason(candidate, currentHierarchy);
+      const reason = String(item?.reason ?? "").trim() || fallbackReason(candidate);
       const suggestedAnchorModification = String(item?.suggested_anchor_modification ?? "").trim();
       const linkingPrinciple = String(item?.linking_principle ?? "").trim();
       const semanticBridge = String(item?.semantic_bridge ?? "").trim();
@@ -1825,7 +1674,7 @@ export async function POST(req: Request) {
 
   if (suggestions.length < effectiveMaxSuggestions) {
     for (const candidate of shortlist) {
-      tryAddSuggestion(candidate, "heuristic", candidate.finalScore, fallbackReason(candidate, currentHierarchy));
+      tryAddSuggestion(candidate, "heuristic", candidate.finalScore, fallbackReason(candidate));
       if (suggestions.length >= effectiveMaxSuggestions) break;
     }
   }
@@ -1843,7 +1692,7 @@ export async function POST(req: Request) {
       source: finalSuggestions.some((item) => item.source === "ai") ? "ai+heuristic" : "heuristic",
       message:
         finalSuggestions.length === 0
-          ? "Nenhuma sugestao nova passou no filtro minimo de relevancia. Revise o texto para citar mais termos dos suportes ainda sem link."
+          ? "Nenhuma sugestão contextual clara foi encontrada. Não acrescente termos ou links para cumprir o plano; reavalie os destinos somente se ajudarem o leitor."
           : undefined,
       suggestions: finalSuggestions,
       diagnostics: {
@@ -1861,7 +1710,7 @@ export async function POST(req: Request) {
         missingTargets: missingRequiredTargets.length,
       },
       hierarchy: {
-        strict: true,
+        strict: false,
         currentRole,
         currentPosition,
         allowedTargets: allowedTargets ? allowedTargets.size : null,

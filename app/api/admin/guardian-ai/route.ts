@@ -19,9 +19,11 @@ export const runtime = "nodejs";
 
 const PROMPT = `Você é o Guardião SEO editorial do Mini WordPress.
 Use nicho, tom, fontes e diretrizes da marca como contexto, sem transformá-los em exigências universais.
+Autoridade externa primária: Google Search Central — conteúdo útil (https://developers.google.com/search/docs/fundamentals/creating-helpful-content), links rastreáveis (https://developers.google.com/search/docs/crawling-indexing/links-crawlable) e políticas de spam (https://developers.google.com/search/docs/essentials/spam-policies). Aplique esses princípios: conteúdo útil e confiável para pessoas; títulos e âncoras descritivos e naturais; links no contexto; qualifique relações pagas; evite manipulação e keyword stuffing. O Google não define contagem mínima de palavras nem quota ideal de links. Quando regra interna conflitar com essas orientações, siga o Google e explique a divergência; score, plano de silo, KGR e checklist local não são fatores de ranqueamento.
+Não repita alertas internos só porque constam em manifesto, plano, checklist, material de apoio ou resposta antiga. Não exija keyword no primeiro H2/parágrafo, densidade, tamanho mínimo, quantidade fixa de seções ou cobertura total de links. Avalie alegações de saúde/comerciais no contexto da frase, da evidência e do risco real; não marque palavras isoladas como “cura” sem uma alegação enganosa ou sem suporte que justifique a revisão.
 Avalie se o conteúdo responde à intenção real do leitor, desenvolve o tema com contexto, entidades e relações relevantes, mantém coerência entre título, seções e exemplos, e oferece informação útil, específica e verificável.
 Trate termos relacionados e diagnósticos de cobertura como pistas para revisão, nunca como cotas ou obrigação de inserir palavras. Não exija keyword exata, densidade, número fixo de seções ou links.
-Avalie links internos quando houver relação contextual útil entre os artigos; a hierarquia do silo orienta a análise, mas não justifica uma ligação artificial. Aponte canibalização apenas quando houver sobreposição real de intenção e conteúdo.
+Avalie links internos pela utilidade contextual, pelo texto-âncora descritivo e pela relação real entre as páginas. Hierarquia do silo e plano editorial são apenas contexto; não use isso, a posição no artigo, volume fixo, nem correspondência exata de keyword como razão isolada para sugerir, exigir ou remover links. Aponte canibalização apenas quando houver sobreposição real de intenção e conteúdo.
 Verifique autoria, fontes, riscos YMYL, SEO local e dados visuais apenas quando forem pertinentes ao tema. Preserve fatos, nuance, contexto local e descrições de imagem existentes; não invente experiência, fontes, credenciais ou resultados.
 
 Responda SOMENTE em JSON valido:
@@ -33,8 +35,8 @@ Responda SOMENTE em JSON valido:
   "lsi_gaps": ["termos semanticos faltando"],
   "pnl_missing_sections": ["contexto ou seção que pode estar ausente, se necessário para responder à intenção"],
   "priority_actions": ["acao 1", "acao 2"],
-  "plan_checks": ["checagem do plano KGR"],
-  "silo_checks": ["checagem de papel no silo, intencao unica e links"],
+  "plan_checks": ["contexto editorial opcional, somente se compatível com as orientações do Google e útil ao leitor"],
+  "silo_checks": ["relação contextual opcional entre páginas; hierarquia ou link ausente não é falha isolada"],
   "eeat_checks": ["checagem de confianca, autoria, fonte ou promessa sensivel"],
   "local_seo_checks": ["checagem contextual de localidade quando o artigo tratar de região ou serviço local"],
   "anti_cannibalization_checks": ["risco de competicao interna e acao: diferenciar, mover, linkar, canonicalizar ou revisar"],
@@ -168,10 +170,6 @@ function buildLocalFallback(args: {
   const quickFixes: string[] = [];
   if (lsiGaps.length > 0) quickFixes.push(`Avaliar se estes conceitos relacionados são relevantes e estão explicados: ${lsiGaps.slice(0, 3).join(", ")}.`);
   if (pnlMissing.length > 0) quickFixes.push(`Avaliar se falta contexto para responder à intenção: ${pnlMissing.join(", ")}.`);
-  if (args.diagnostics.coverage.repeatedTerms.length > 0) {
-    const hot = args.diagnostics.coverage.repeatedTerms.slice(0, 2).map((item) => item.term).join(", ");
-    quickFixes.push(`Reduzir repeticao de termos para evitar stuffing (${hot}).`);
-  }
   if (linkAnchorPriorities.length) {
     quickFixes.push(
       `Avaliar oportunidades de links internos contextualmente úteis: ${linkAnchorPriorities
@@ -219,7 +217,7 @@ function buildLocalFallback(args: {
   const strategicReframeBrief = args.manifestoStrategy.strategicReframeBrief;
 
   return {
-    analysis: `Indicadores semânticos para consulta (não metas): termos ${args.diagnostics.coverage.lsiCoverageScore}%, estrutura ${args.diagnostics.structure.coverageScore}%. ${args.planContext.split("\n")[0]}`,
+    analysis: `Revisão contextual. Cobertura e estrutura são apenas sinais para avaliação editorial, sem metas ou nota de ranking.`,
     quick_fixes: quickFixes.slice(0, 6),
     suggested_meta_description: truncate(metaBase, 155),
     suggested_first_paragraph: truncate(firstParagraphBase, 260),
@@ -230,7 +228,7 @@ function buildLocalFallback(args: {
       args.linkAudit
         ? `Referência do plano editorial: ${args.linkAudit.present.length}/${args.linkAudit.expectedTotal} destinos já linkados; ${args.linkAudit.missing.length} sem link identificado para avaliar conforme o contexto.`
         : "Plano editorial não localizado; avaliar relações semânticas com base no conteúdo.",
-      args.planContext,
+      "Plano e hierarquia do silo são contexto editorial opcional; não há cotas de links ou exigência de cumprir o plano.",
     ],
     silo_checks: [
       args.linkAudit

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useEditorContext } from "@/components/editor/EditorContext";
 import { useContentGuardian } from "@/hooks/useContentGuardian";
-import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ShieldCheck, ShieldAlert, Sparkles, Check, X, Clipboard } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ShieldCheck, Sparkles, Check, X, Clipboard } from "lucide-react";
 
 function AiCheckList({ title, items }: { title: string; items?: unknown }) {
     if (!Array.isArray(items) || !items.length) return null;
@@ -45,7 +45,6 @@ export function GuardianPanel() {
     const [copyStatus, setCopyStatus] = useState<string | null>(null);
 
     const [isExpanded, setIsExpanded] = useState(false);
-    const [improvingIssueId, setImprovingIssueId] = useState<string | null>(null);
     const [improvingFirstPara, setImprovingFirstPara] = useState(false);
     const [suggestionSource, setSuggestionSource] = useState<"alert" | "ai-review" | null>(null);
 
@@ -68,173 +67,6 @@ export function GuardianPanel() {
     const handleDiscardSuggestion = () => {
         onDiscardSuggestion();
         setSuggestionSource(null);
-    };
-
-    const handleImproveGuardianIssue = async (issueId: string) => {
-        setImprovingIssueId(issueId);
-        try {
-            let targetText = "";
-            let position = "meio do texto";
-            let reason = "improve";
-            const isMetaField = issueId === "title-strict" || issueId === "desc-long" || issueId === "desc-kw";
-
-            if (isMetaField) {
-                if (issueId === "title-strict") {
-                    targetText = meta.title || "";
-                    position = "título";
-                    reason = "search";
-                } else {
-                    targetText = meta.metaDescription || "";
-                    position = "meta descrição";
-                    reason = issueId === "desc-kw" ? "search" : "improve";
-                }
-            } else {
-                if (!editor) return;
-                if (issueId === "kw-first-para" || issueId === "links-early" || issueId === "links-early-pillar") {
-                    // Find first paragraph text
-                    editor.state.doc.descendants((node) => {
-                        if (targetText) return false;
-                        if (node.type.name === "paragraph" && node.textContent.trim().length > 0) {
-                            targetText = node.textContent;
-                            return false;
-                        }
-                        return true;
-                    });
-                    position = "introdução";
-                    reason = "search";
-                } else if (issueId === "kw-first-h2") {
-                    // Find first H2 heading text
-                    editor.state.doc.descendants((node) => {
-                        if (targetText) return false;
-                        if (node.type.name === "heading" && node.attrs.level === 2 && node.textContent.trim().length > 0) {
-                            targetText = node.textContent;
-                            return false;
-                        }
-                        return true;
-                    });
-                    position = "primeiro H2";
-                    reason = "search";
-                } else if (issueId === "kw-stuffing") {
-                    // Find paragraph containing densest targetKeyword repeats
-                    let maxKeywordCount = 0;
-                    const kw = (meta.targetKeyword || "").trim().toLowerCase();
-                    if (kw) {
-                        editor.state.doc.descendants((node) => {
-                            if (node.type.name === "paragraph") {
-                                const text = node.textContent;
-                                const count = text.toLowerCase().split(kw).length - 1;
-                                if (count > maxKeywordCount) {
-                                    maxKeywordCount = count;
-                                    targetText = text;
-                                }
-                            }
-                            return true;
-                        });
-                    }
-                    if (!targetText) {
-                        // fallback to first paragraph
-                        editor.state.doc.descendants((node) => {
-                            if (targetText) return false;
-                            if (node.type.name === "paragraph" && node.textContent.trim().length > 0) {
-                                targetText = node.textContent;
-                                return false;
-                            }
-                            return true;
-                        });
-                    }
-                    position = "trecho com excesso de palavras-chave";
-                    reason = "repetition";
-                } else if (issueId === "img-visual-placeholder") {
-                    editor.state.doc.descendants((node) => {
-                        if (targetText) return false;
-                        if (node.textContent.includes("[PLANO VISUAL]")) {
-                            targetText = node.textContent;
-                            return false;
-                        }
-                        return true;
-                    });
-                    if (!targetText) {
-                        targetText = "[PLANO VISUAL]";
-                    }
-                    position = "marcador visual";
-                    reason = "improve";
-                }
-            }
-
-            if (!targetText && !isMetaField) {
-                alert("Não foi possível encontrar o trecho de texto no artigo.");
-                return;
-            }
-
-            let from = 1;
-            let to = 1;
-            if (!isMetaField && editor) {
-                const { findContiguousTextPosition } = await import("@/components/editor/utils/seo");
-                const coords = findContiguousTextPosition(editor, targetText);
-                from = coords ? coords.from : 1;
-                to = coords ? coords.to : Math.min(editor.state.doc.content.size, 100);
-
-                // Highlight the text immediately in the editor
-                editor
-                    .chain()
-                    .focus()
-                    .setTextSelection({ from, to })
-                    .scrollIntoView()
-                    .run();
-            }
-
-            const response = await fetch("/api/admin/improve-fragment", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    text: targetText,
-                    title: meta.title || "",
-                    keyword: meta.targetKeyword || "",
-                    slug: meta.slug || "",
-                    siloId: meta.siloId || "",
-                    postId: postId || "",
-                    position,
-                    reason,
-                }),
-            });
-
-            if (!response.ok) {
-                throw new Error("Erro ao chamar API de reescrita");
-            }
-
-            const res = await response.json();
-            if (res.ok) {
-                setActiveSuggestion({
-                    from: isMetaField ? 0 : from,
-                    to: isMetaField ? 0 : to,
-                    originalText: targetText,
-                    improvedText: res.improvedText,
-                    explanation: res.explanation,
-                    options: res.options || [],
-                    selectedOptionIndex: 0,
-                    targetField: issueId === "title-strict" ? "title" : (issueId === "desc-long" || issueId === "desc-kw" ? "metaDescription" : undefined),
-                } as any);
-                setSuggestionSource("alert");
-
-                // Scroll sidebar container to the Suggestion panel
-                const container = document.getElementById("intelligence-scroll-container");
-                if (container) {
-                    setTimeout(() => {
-                        const el = container.querySelector(".admin-ai-surface") || container.querySelector("#guardian-section-root");
-                        if (el) {
-                            el.scrollIntoView({ behavior: "smooth", block: "center" });
-                        }
-                    }, 100);
-                }
-            } else {
-                alert(res.error || "Ocorreu um erro ao obter sugestões.");
-            }
-        } catch (err: any) {
-            console.error(err);
-            alert(err.message || "Erro de rede ao obter sugestões.");
-        } finally {
-            setImprovingIssueId(null);
-        }
     };
 
     const handleImproveFirstParagraphFromAiReview = async (suggestedText: string) => {
@@ -324,7 +156,6 @@ export function GuardianPanel() {
     };
 
     const handleImproveMetaDescriptionFromAiReview = async (suggestedText: string) => {
-        setImprovingIssueId("desc-ai-review");
         try {
             const targetText = meta.metaDescription || "";
             const response = await fetch("/api/admin/improve-fragment", {
@@ -365,8 +196,6 @@ export function GuardianPanel() {
         } catch (err: any) {
             console.error(err);
             alert(err.message || "Erro de rede ao obter sugestões.");
-        } finally {
-            setImprovingIssueId(null);
         }
     };
 
@@ -475,12 +304,6 @@ export function GuardianPanel() {
     const criticalIssues = issues.filter((i) => i.level === "critical");
     const warnIssues = issues.filter((i) => i.level === "warn");
 
-    const getScoreColor = (score: number) => {
-        if (score >= 90) return "text-(--admin-positive)";
-        if (score >= 70) return "text-(--admin-warning)";
-        return "text-(--admin-danger)";
-    };
-
     const runAiAssist = async () => {
         if (!editor) return;
         setAiLoading(true);
@@ -545,17 +368,13 @@ export function GuardianPanel() {
         <section className="admin-subpane space-y-3 p-3">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                    {metrics.score >= 90 ? (
-                        <ShieldCheck size={18} className="text-(--admin-positive)" />
-                    ) : (
-                        <ShieldAlert size={18} className={metrics.score >= 70 ? "text-(--admin-warning)" : "text-(--admin-danger)"} />
-                    )}
+                    <ShieldCheck size={18} className="text-(--admin-positive)" />
                     <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase text-(--muted)">
                         <span>Guardião SEO</span>
-                        <span className="admin-ai-badge">IA</span>
+                        <span className="admin-ai-badge">Revisão</span>
                     </span>
                 </div>
-                <span className={`text-sm font-bold ${getScoreColor(metrics.score)}`}>{metrics.score}%</span>
+                <span className="text-[10px] text-(--muted-2)">sem nota de ranking</span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-[10px] text-(--muted-foreground)">
@@ -564,10 +383,8 @@ export function GuardianPanel() {
                     <span>Palavras</span>
                 </div>
                 <div className="flex flex-col rounded bg-(--surface) p-2 text-center border border-(--border)">
-                    <span className={`font-bold ${metrics.keywordDensity > 2.5 ? "text-(--admin-danger)" : "text-(--text)"}`}>
-                        {metrics.keywordDensity.toFixed(1)}%
-                    </span>
-                    <span>Densidade</span>
+                    <span className="font-bold text-(--text)">{metrics.internalLinksCount}</span>
+                    <span>Links internos</span>
                 </div>
             </div>
 
@@ -585,7 +402,6 @@ export function GuardianPanel() {
                         <div className="space-y-1.5 animate-in fade-in slide-in-from-top-1 duration-200">
                             {issues.map((issue) => {
                                 const isCritical = issue.level === "critical";
-                                const canImprove = ["title-strict", "desc-long", "desc-kw", "kw-first-para", "kw-first-h2", "kw-stuffing", "img-visual-placeholder", "links-early", "links-early-pillar"].includes(issue.id);
                                 
                                 return (
                                     <div 
@@ -602,17 +418,6 @@ export function GuardianPanel() {
                                             )}
                                             <span>{issue.message}</span>
                                         </div>
-                                        {canImprove && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleImproveGuardianIssue(issue.id)}
-                                                disabled={improvingIssueId === issue.id}
-                                                className="mt-1 flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-950/40 hover:bg-zinc-900 px-2.5 py-1 text-[10px] font-bold text-zinc-300 transition-colors cursor-pointer w-fit self-start disabled:opacity-50"
-                                            >
-                                                <Sparkles size={11} className="text-(--admin-positive)" />
-                                                {improvingIssueId === issue.id ? "Gerando sugestões..." : "Sugerir Alternativas"}
-                                            </button>
-                                        )}
                                     </div>
                                 );
                             })}

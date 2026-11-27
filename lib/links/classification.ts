@@ -39,8 +39,9 @@ export function inferEditorLinkType(attrs: Record<string, unknown>, href: string
   if (entity === "about" || rel.includes("about")) return "about";
   if (entity === "mention" || rel.includes("mention")) return "mention";
   const explicit = attrs["data-link-type"];
-  // Ignore legacy affiliate type flags unless the editor explicitly confirmed a non-Amazon affiliate.
-  const affiliateConfirmed = attrs["data-affiliate-confirmed"] === true || String(attrs["data-affiliate-confirmed"]).toLowerCase() === "true";
+  // Old imports sometimes saved affiliate metadata merely because a link was sponsored.
+  // Only a current explicit editor selection is authoritative for non-Amazon links.
+  const affiliateConfirmed = String(attrs["data-affiliate-source"] ?? "").toLowerCase() === "manual";
   if (explicit === "affiliate" && affiliateConfirmed) return "affiliate";
   if (["external", "about", "mention"].includes(String(explicit))) return explicit as EditorLinkType;
   // Sponsored marks a compensated relationship, not an affiliate program.

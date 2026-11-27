@@ -68,35 +68,18 @@ function scoreAnchor(anchor: string, targetPost: Post): number {
     const anchorLower = anchor.toLowerCase().trim();
 
     // Check if generic
-    if (GENERIC_ANCHORS.some((generic) => anchorLower.includes(generic))) {
-        return 20; // Very low score for generic anchors
+    if (GENERIC_ANCHORS.some((generic) => anchorLower === generic)) {
+        return 25; // Contextual review signal; not a ranking verdict.
     }
 
-    // Check alignment with target's focus keyword
-    const focusKeyword = targetPost.focus_keyword?.toLowerCase() || "";
-    const targetKeyword = targetPost.target_keyword?.toLowerCase() || "";
+    // Estimate how clearly the anchor describes the destination topic. Exact
+    // focus-keyword matches receive no special ranking bonus.
     const title = targetPost.title.toLowerCase();
-
-    let score = 50; // Base score
-
-    // Boost if anchor contains focus/target keyword
-    if (focusKeyword && anchorLower.includes(focusKeyword)) {
-        score += 30;
-    } else if (targetKeyword && anchorLower.includes(targetKeyword)) {
-        score += 25;
-    }
-
-    // Boost if anchor contains significant words from title
+    let score = 50;
     const titleTerms = extractKeyTerms(title, 5);
     const anchorTerms = extractKeyTerms(anchor, 5);
     const overlap = calculateOverlap(titleTerms, anchorTerms);
-    score += overlap * 0.2; // Up to 20 points
-
-    // Descriptive length bonus (not too short, not too long)
-    const wordCount = anchor.split(/\s+/).length;
-    if (wordCount >= 2 && wordCount <= 6) {
-        score += 10;
-    }
+    score += overlap * 0.4; // Topic description is a signal, not proof of semantic relevance.
 
     return Math.min(100, Math.max(0, score));
 }
@@ -150,14 +133,12 @@ export function analyzeEdgeSemantics(
 
     if (anchorScores.some((a) => a.score < 30)) {
         issues.push("Âncora genérica detectada");
-        suggestions.push(
-            `Use uma âncora descritiva contendo "${targetPost.focus_keyword || targetPost.target_keyword || "termo relevante"}"`
-        );
+        suggestions.push("Avalie uma âncora natural que descreva o destino e faça sentido nesta frase; não é necessário repetir a keyword exata.");
     }
 
     if (contentOverlap < 20) {
-        issues.push("Baixo alinhamento semântico entre os posts");
-        suggestions.push("Verifique se o link faz sentido contextualmente");
+        issues.push("Poucos termos compartilhados; a relação semântica precisa de conferência contextual");
+        suggestions.push("Confirme a utilidade do destino para o leitor antes de alterar ou remover o link");
     }
 
     if (edge.count > 3) {

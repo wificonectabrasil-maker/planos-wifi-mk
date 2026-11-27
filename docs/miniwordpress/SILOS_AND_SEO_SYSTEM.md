@@ -14,6 +14,8 @@ Este documento define o sistema de silos, arquitetura editorial, SEO tecnico e a
 
 Política semântica atualizada em 26/11/2026: hierarquia e plano editorial orientam a arquitetura, mas não obrigam a inserir links. O revisor avalia destinos do silo pela relação entre assunto, entidades, intenção e trecho; termos ou temas compartilhados não bastam. Âncoras exatas, posições fixas, metas de cobertura e densidade não são critérios de qualidade. Alertas de link ausente são oportunidades para avaliação contextual. Canibalização exige sobreposição real de intenção e conteúdo.
 
+Referência de precedência: [Google Search Central — boas práticas de links](https://developers.google.com/search/docs/crawling-indexing/links-crawlable), [conteúdo útil e people-first](https://developers.google.com/search/docs/fundamentals/creating-helpful-content) e [políticas de spam](https://developers.google.com/search/docs/essentials/spam-policies). Use âncoras descritivas e links em contexto; não invente fatores de ranking por tamanho, densidade, posição ou hierarquia. Diretrizes de marca e planos editoriais não substituem essas fontes.
+
 O silo e a unidade central de organizacao editorial. Cada marca pode ter silos diferentes, mas a logica de gerenciamento, auditoria e linkagem pertence ao Core.
 
 Atualizacao projeto 2026-05-18: o projeto usa uma fonte KGR local com 4 silos e 21 artigos, enriquecida por Drive support curado. O raio-x operacional esta em `projeto_BLOG_SEO_RAIOX.md`.
@@ -75,7 +77,7 @@ Funcoes:
 
 - Contar entradas e saidas.
 - Detectar orfaos.
-- Identificar excesso de links externos.
+- Identificar links externos repetitivos, quebrados ou sem utilidade editorial, sem impor uma contagem ideal.
 - Sugerir links internos.
 - Registrar ocorrencias de links no texto.
 
@@ -186,14 +188,13 @@ Regras:
 
 ## Higiene de silos
 
-Problemas detectaveis:
+Oportunidades editoriais detectáveis (não são falhas automáticas de SEO):
 
-- Posts orfaos.
-- Pilar sem links suficientes.
-- Suporte sem link para pilar.
-- Links para posts fora do silo sem necessidade.
-- Canibalizacao de palavra-chave.
-- Links externos excessivos.
+- Páginas sem links internos de entrada ou saída, para avaliar descoberta e navegação.
+- Pilar ou suporte sem links para outros artigos quando houver uma conexão contextual útil.
+- Links para fora do silo que pareçam irrelevantes para o leitor.
+- Possível sobreposição de intenção/conteúdo; keyword overlap é só um indício.
+- Links externos repetitivos, quebrados ou sem contexto; sem meta de quantidade.
 - Posts com slug/titulo desalinhados.
 
 ## Canibalizacao
@@ -202,11 +203,9 @@ O painel de canibalizacao compara posts do mesmo silo ou de silos proximos.
 
 Deve analisar:
 
-- Similaridade de palavra-chave.
-- Similaridade de titulo.
-- Overlap SERP.
-- Intencao de busca.
-- H2/H3 concorrentes.
+- Similaridade de palavra-chave e título como sinais iniciais, nunca prova isolada de conflito.
+- Sobreposição real de resultados e intenção de busca, quando disponíveis.
+- Sobreposição de seções como contexto; H2/H3 parecidos, por si só, não provam canibalização.
 - Necessidade de juntar, separar ou reposicionar conteudo.
 
 Saidas desejadas:
@@ -214,7 +213,7 @@ Saidas desejadas:
 - Resumo executivo: publicar agora, reescrever antes, monitorar ou OK.
 - Pares prioritarios com conflito editorial e acao.
 - Trechos tecnicos apenas quando precisam reescrita.
-- Tipos: texto quase igual, mesma estrutura, keyword overlap, conflito de intencao, sobreposicao aceitavel.
+- Tipos: texto quase igual, mesma estrutura, overlap lexical sem conflito, conflito real de intenção, sobreposição aceitável.
 - Acoes: reescrever, diferenciar angulo, mover trecho, linkar, canonicalizar, revisar ou ignorar.
 - Link para abrir cada SERP.
 - Recomendacao editorial clara.
@@ -230,7 +229,7 @@ Regras:
 - Nao usar slug completo como anchor.
 - Nao transformar todo link em exact-match.
 - Preferir frases curtas derivadas de keyword, anchor KGR, slug variable e intencao.
-- O Guardiao SEO sugere linguagem para meio/final do artigo.
+- O Guardiao SEO sugere pontos naturais em qualquer parte do artigo, sem zona obrigatória.
 - Links Internos IA decide/aplica oportunidades precisas no texto.
 - Anchors bons conectam problema, solucao, localidade, servico ou etapa da jornada.
 
@@ -313,21 +312,21 @@ Imagens tambem entram na saude editorial:
 
 ## Auditor Semântico de Correspondência e Mapa Hierárquico de Silos (Adicionado em 2026-05-22)
 
-Para alinhar os silos editoriais e auditorias de palavra-chave às diretrizes de PNL modernas, o Core do Mini WordPress incorporou novos motores de processamento semântico e visualização:
+Registro histórico: o auditor de correspondência lexical descrito nesta seção não é uma regra atual do Guardião. A revisão vigente usa intenção, contexto e utilidade; correspondência de termos é apenas um sinal auxiliar, nunca valida relevância nem exige repetição.
 
 ### 1. Motor de Stemming PT-BR e Filtro de Stop Words
 Para evitar correspondências exatas engessadas e alertas falsos de SEO em parágrafos iniciais ou estruturais, o auditor local (`useContentGuardian.ts`) emprega:
 * **Filtro de Conectivos (Stop Words)**: Na correspondência de termos de palavras-chave de cauda longa, o motor descarta conectivos comuns em português (`para, de, do, da, dos, das, em, um, uma, com, a, o, os, as, e, ou, por, sob, sobre, sua, seu, ao, aos, pelo, pela, num, numa, este, esta, aquele, aquela`), permitindo que a keyword principal seja validada conceitualmente mesmo dispersa de forma não linear na frase.
 * **Flexão Singular/Plural (Stemming)**: Um motor heurístico de número em português lida de forma reativa com as variações (ex: `clínicas` matches `clínica`, `médicos` matches `médico` e vice-versa). Caso a palavra pesquisada ou o texto contenha flexão de número, a correspondência é atestada positivamente, o que previne reescritas artificiais apenas para bater a keyword literal.
-* **Varredura de Texto Puro e Bypass de Placeholders**: O auditor extrai o `node.textContent` consolidado dos blocos pais para contornar nós ProseMirror fatiados por tags de formatação (negrito/itálico). Adicionalmente, pula nós vazios ou que sirvam de mero rascunho visual (ex: textos menores que 15 caracteres ou contendo placeholders como `[PLANO VISUAL]`), analisando estritamente a introdução da cópia real.
+* **Extração de texto**: disponível para localizar trechos no editor; não deve impor presença de keyword na introdução ou em qualquer título.
 
 ### 2. Mapa de Hierarquia e Badges de Silo (`LinkHygienePanel`)
 A aba "Mapa de Links" (Higiene de Links) possui um painel interativo de silo com outline hierárquico reativo:
 * **Identificação KGR**: Lista todos os artigos pertencentes ao silo editorial, ordenando-os por nível de hierarquia (`0` para Pilar, `1, 2, ...` para Suporte).
 * **Badges de Conectividade**:
   * `Este artigo`: Identifica o post ativo aberto no editor.
-  * `Ancorado`: (Verde) Exibe a palavra-chave exata ancorada no documento quando existe um hiperlink ativo apontando para o post irmão correspondente.
-  * `Faltando`: (Vermelho) Identifica links que eram previstos no plano editorial canonico KGR mas que não foram criados no texto ainda, exibindo a âncora esperada.
-  * `Sem link`: (Cinza) Sem link ativo e não esperado pelo planejamento do silo.
+  * `Link encontrado`: indica que há um link ao destino; a âncora é revisada pelo contexto, sem exigir keyword exata.
+  * `Oportunidade no plano`: sinaliza um destino editorial previsto para avaliação, sem exigir que seja criado.
+  * `Sem link`: não há ligação identificada; isso não é falha quando não existe uma relação contextual útil.
 * **Navegação Dinâmica (Jump to Link)**: Ao clicar no badge "Ancorado" ou na palavra-chave ancorada, o editor ProseMirror rola a tela suavemente (`scrollIntoView`) e seleciona de forma ativa o exato link no documento, permitindo auditoria visual rápida da âncora no contexto do artigo.
 * **Indicador nas Listas Individuais**: A lista plana de links do artigo (guia "Links") exibe esses mesmos badges numéricos KGR ao lado de cada link apontado, facilitando a identificação imediata sem precisar abrir o mapa completo.

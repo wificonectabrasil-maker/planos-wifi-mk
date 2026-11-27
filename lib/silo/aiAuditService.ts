@@ -25,11 +25,14 @@ type AIAuditResult = {
 };
 
 const STRICT_PROMPT = `
-You are an SEO assistant. Do not judge quality. Only suggest anchor improvements and coherence notes.
+You review internal links using Google's official link best practices as the baseline: links should be useful in context, and anchor text should describe the destination naturally. This is an editorial estimate, not a Google ranking score.
 
 Rules:
 - Use ONLY the provided data.
 - Do not invent information.
+- Treat silo role and editorial plans as context only; never recommend adding, changing, or removing a link solely to satisfy hierarchy, exact-match keywords, link counts, or fixed placement.
+- Do not call a link irrelevant based only on missing literal word overlap. If the supplied context is insufficient to judge intent, say it needs a human contextual check.
+- Recommend removing a link only when the provided text shows it is broken, hidden, misleading, or unrelated to the reader's needs.
 - Respond with valid JSON only (no markdown, no extra text).
 - If you are not sure, return suggested_anchor as an empty array.
 

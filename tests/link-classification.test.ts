@@ -22,14 +22,15 @@ test("canonical absolute links and relative links are internal while semantic ex
   assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", rel: "sponsored nofollow" }, internal, site), "internal");
   assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", rel: "sponsored nofollow" }, clinicReference, site), "external");
   assert.equal(inferEditorLinkType({ rel: "sponsored nofollow" }, clinicReference, site), "external");
-  assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", "data-affiliate-confirmed": "true", rel: "sponsored nofollow" }, clinicReference, site), "affiliate");
+  assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", "data-affiliate-confirmed": "true", rel: "sponsored nofollow" }, clinicReference, site), "external");
+  assert.equal(inferEditorLinkType({ "data-link-type": "affiliate", "data-affiliate-source": "manual", rel: "sponsored nofollow" }, clinicReference, site), "affiliate");
   assert.equal(inferEditorLinkType({ "data-link-type": "external" }, "https://amazon.com.br/dp/123", site), "affiliate");
   assert.equal(inferEditorLinkType({ "data-entity": "mention", rel: "mention" }, external, site), "mention");
   assert.equal(inferEditorLinkType({ "data-entity": "about", rel: "about" }, external, site), "about");
 });
 
 test("HTML import and rendering preserve external Mention while clearing false affiliation on site links", () => {
-  const html = '<p>Veja <a href="' + internal + '" data-link-type="affiliate" target="_blank" rel="sponsored nofollow">necessidade e condições</a> e <a href="' + clinicReference + '" data-link-type="affiliate" target="_blank" rel="sponsored nofollow">Clínica Humanitá</a> e <a href="' + external + '" data-link-type="mention" data-entity="mention" data-entity-type="mention" rel="mention noopener noreferrer" target="_blank">pesquisa da Anatel</a>.</p>';
+  const html = '<p>Veja <a href="' + internal + '" data-link-type="affiliate" target="_blank" rel="sponsored nofollow">necessidade e condições</a> e <a href="' + clinicReference + '" data-link-type="affiliate" data-affiliate-confirmed="true" target="_blank" rel="sponsored nofollow">Clínica Humanitá</a> e <a href="' + external + '" data-link-type="mention" data-entity="mention" data-entity-type="mention" rel="mention noopener noreferrer" target="_blank">pesquisa da Anatel</a> e <a href="https://parceiro.example/oferta" data-link-type="affiliate" data-affiliate-source="manual" rel="sponsored nofollow">Parceiro com comissão</a>.</p>';
   const imported = importContentorHtml(html);
   const $ = load(renderEditorDocToHtml(imported.doc));
   const own = $('a').filter((_i, el) => $(el).attr('href') === internal);
@@ -39,6 +40,10 @@ test("HTML import and rendering preserve external Mention while clearing false a
   const clinic = $('a').filter((_i, el) => $(el).attr('href') === clinicReference);
   assert.equal(clinic.attr('data-link-type'), "external");
   assert.equal(clinic.attr('data-affiliate-confirmed'), undefined);
+  assert.equal(clinic.attr('data-affiliate-source'), undefined);
+  const partner = $('a').filter((_i, el) => $(el).attr('href') === "https://parceiro.example/oferta");
+  assert.equal(partner.attr('data-link-type'), "affiliate");
+  assert.equal(partner.attr('data-affiliate-source'), "manual");
   const mention = $('a').filter((_i, el) => $(el).attr('href') === external);
   assert.equal(mention.attr('data-link-type'), "mention");
   assert.equal(mention.attr('data-entity'), "mention");

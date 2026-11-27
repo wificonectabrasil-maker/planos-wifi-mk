@@ -37,7 +37,7 @@ test("internal repairs and external Mention survive editing, saving, reopening a
     paragraph("necessidade e condições", ownUrl, { "data-link-type": "affiliate", rel: "sponsored nofollow noopener noreferrer", target: "_blank" }),
     paragraph("pesquisa da Anatel", sourceUrl, { "data-link-type": "mention", "data-entity": "mention", "data-entity-type": "mention", rel: "mention noopener noreferrer", target: "_blank" }),
     paragraph("ranking da Anatel", "https://informacoes.anatel.gov.br/paineis/acessos/ranking", { "data-link-type": "affiliate", rel: "sponsored nofollow", target: "_blank" }),
-    paragraph("Clínica Humanitá", clinicUrl, { "data-link-type": "affiliate", rel: "sponsored nofollow", target: "_blank" }),
+    paragraph("Clínica Humanitá", clinicUrl, { "data-link-type": "affiliate", "data-affiliate-confirmed": "true", rel: "sponsored nofollow", target: "_blank" }),
     paragraph("Parceiro com comissão", affiliatePartnerUrl, { "data-link-type": "external" }),
     paragraph("produto Amazon", "https://a.co/exemplo", { "data-link-type": "affiliate", rel: "sponsored nofollow", target: "_blank" }),
   ] };
@@ -69,18 +69,18 @@ test("internal repairs and external Mention survive editing, saving, reopening a
     await expect(ranking).toHaveAttribute("rel", "mention noopener noreferrer");
     dialog = await openLink(page, "Clínica Humanitá");
     await expect(dialog.getByLabel("Tipo do link")).toHaveValue("external");
-    await expect(dialog.getByRole("switch", { name: "Sponsored (Afiliado)" })).toHaveAttribute("aria-checked", "false");
+    await expect(dialog.getByRole("switch", { name: "Patrocinado (rel=sponsored)" })).toHaveAttribute("aria-checked", "false");
     await dialog.getByRole("button", { name: "Aplicar link", exact: true }).click();
     const clinic = page.locator('.tiptap a[href="' + clinicUrl + '"]');
     await expect(clinic).toHaveAttribute("data-link-type", "external");
-    await expect(clinic).not.toHaveAttribute("data-affiliate-confirmed");
+    await expect(clinic).not.toHaveAttribute("data-affiliate-source");
     await expect(clinic).not.toHaveAttribute("rel", /sponsored|nofollow/);
     dialog = await openLink(page, "Parceiro com comissão");
     await dialog.getByLabel("Tipo do link").selectOption("affiliate");
     await dialog.getByRole("button", { name: "Aplicar link", exact: true }).click();
     const partner = page.locator('.tiptap a[href="' + affiliatePartnerUrl + '"]');
     await expect(partner).toHaveAttribute("data-link-type", "affiliate");
-    await expect(partner).toHaveAttribute("data-affiliate-confirmed", "true");
+    await expect(partner).toHaveAttribute("data-affiliate-source", "manual");
     await expect(partner).toHaveAttribute("rel", /sponsored/);
     dialog = await openLink(page, "produto Amazon");
     await expect(dialog.getByLabel("Tipo do link")).toHaveValue("affiliate");
@@ -101,6 +101,10 @@ test("internal repairs and external Mention survive editing, saving, reopening a
     await expect(dialog.getByLabel("Tipo do link")).toHaveValue("mention");
     await expect(dialog.getByLabel("URL", { exact: true })).toHaveValue(sourceUrl);
     await page.screenshot({ path: "artifacts/editor-link-external-mention.png" });
+    await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+    dialog = await openLink(page, "Parceiro com comissão");
+    await expect(dialog.getByLabel("Tipo do link")).toHaveValue("affiliate");
+    await expect(dialog.getByLabel("Tipo do link")).toBeEnabled();
     await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
     expect(await page.locator('.tiptap a[href="' + ownUrl + '"]').getAttribute("rel")).toBeNull();
     await adminPublishPost({ id: post.id, published: true });

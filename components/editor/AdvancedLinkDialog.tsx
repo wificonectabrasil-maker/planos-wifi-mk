@@ -101,7 +101,7 @@ export function AdvancedLinkDialog({ open, onClose }: Props) {
     const href = attrs.href ?? "";
     const initialType = inferEditorLinkType(attrs, href, SITE_URL);
     const internal = initialType === "internal";
-    const staleLegacyAffiliate = attrs["data-link-type"] === "affiliate" && !isAmazonUrl(href) && attrs["data-affiliate-confirmed"] !== "true";
+    const staleLegacyAffiliate = attrs["data-link-type"] === "affiliate" && !isAmazonUrl(href) && attrs["data-affiliate-source"] !== "manual";
     const entity = attrs["data-entity"] ?? attrs["data-entity-type"];
     setUrl(href);
     setText(selectedText);
@@ -228,7 +228,7 @@ export function AdvancedLinkDialog({ open, onClose }: Props) {
 
     const effectiveLinkType = inferEditorLinkType({
       "data-link-type": options.nextLinkType,
-      "data-affiliate-confirmed": options.nextLinkType === "affiliate" ? "true" : null,
+      "data-affiliate-source": options.nextLinkType === "affiliate" ? "manual" : null,
     }, href, SITE_URL);
     const forceInternal = effectiveLinkType === "internal";
     const forceAffiliate = effectiveLinkType === "affiliate";
@@ -259,7 +259,7 @@ export function AdvancedLinkDialog({ open, onClose }: Props) {
       target: effectiveOpenInNewTab ? "_blank" : null,
       rel,
       "data-link-type": effectiveLinkType,
-      "data-affiliate-confirmed": effectiveLinkType === "affiliate" && !isAmazonUrl(href) ? "true" : null,
+      "data-affiliate-source": effectiveLinkType === "affiliate" && !isAmazonUrl(href) ? "manual" : null,
       "data-post-id":
         effectiveLinkType === "internal" || effectiveLinkType === "mention" ? options.nextPostId ?? null : null,
       "data-entity-type": effectiveAbout ? "about" : effectiveMention ? "mention" : null,
@@ -361,7 +361,7 @@ export function AdvancedLinkDialog({ open, onClose }: Props) {
                 />
                 <Toggle label="Nofollow (SEO)" checked={nofollow} onChange={setNofollow} />
                 <Toggle
-                  label="Sponsored (Afiliado)"
+                  label="Patrocinado (rel=sponsored)"
                   checked={sponsored}
                   onChange={setSponsored}
                   tone="accent"

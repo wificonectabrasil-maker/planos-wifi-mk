@@ -107,35 +107,11 @@ function normalizeText(text: string): string {
         .trim();
 }
 
-function stripHtml(html: string): string {
-    return html
-        .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
-        .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
-        .replace(/<[^>]+>/g, " ");
-}
-
-function countWords(text: string): number {
-    if (!text) return 0;
-    return normalizeText(text).split(" ").filter(Boolean).length;
-}
-
-const CRITICAL_REASONS = new Set([
+const WARNING_REASONS = new Set([
     "ANCHOR_GENERIC",
     "ANCHOR_TOO_SHORT",
-    "MISMATCH_TOPIC",
-    "HIERARCHY_VIOLATION",
-    "OVER_OPTIMIZED_ANCHOR",
-    "LINK_CHAINING",
-    "SUPPORT_NOT_LINKING_PILLAR",
-    "HIDDEN_LINK_PATTERN",
-]);
-
-const WARNING_REASONS = new Set([
     "ANCHOR_VAGUE",
-    "LOW_VALUE_LINK",
-    "HIGH_LINK_DENSITY",
-    "SAME_TARGET_TOO_MANY",
-    "POTENTIAL_SPAM_PATTERN",
+    "HIDDEN_LINK_PATTERN",
 ]);
 
 
@@ -222,165 +198,58 @@ function buildLinkEdgesFromOccurrences(
     return Array.from(map.values());
 }
 
-function buildSuggestedAnchor(
-    targetTitle?: string | null,
-    targetKeyword?: string | null
-): string | undefined {
-    const base = (targetKeyword || targetTitle || "").trim();
-    if (!base) return undefined;
-    return base.length > 90 ? base.slice(0, 90) : base;
-}
-
 function buildDeterministicAudit(input: {
     anchorText: string;
     contextSnippet?: string | null;
-    sourceRole?: string | null;
-    targetRole?: string | null;
-    hierarchyViolationReason?: string | null;
     targetTitle?: string;
-    targetKeyword?: string | null;
     targetEntities?: string[];
-    anchorDuplicateCount: number;
-    anchorDuplicateSourceCount: number;
-    sameTargetCount: number;
-    contextGroupCount: number;
-    linkDensity: number;
-    internalCount: number;
-    supportMissingPillar: boolean;
-    genericAnchorRatio: number;
 }) {
     const reasons: string[] = [];
     let score = 100;
 
     const anchorText = input.anchorText || "";
     const anchorWords = extractKeywords(anchorText);
-    const targetWords = extractKeywords(
-        [input.targetTitle, input.targetKeyword, ...(input.targetEntities || [])].filter(Boolean).join(" ")
-    );
+    const targetWords = extractKeywords([input.targetTitle, ...(input.targetEntities || [])].filter(Boolean).join(" "));
     const contextWords = extractKeywords(input.contextSnippet ?? "");
 
     const generic = isGenericAnchor(anchorText) || anchorWords.length === 0;
     if (generic) {
-        score -= 40;
+        score -= 10;
         reasons.push("ANCHOR_GENERIC");
     }
 
     const overlapAnchor = intersectCount(anchorWords, targetWords);
     const overlapContext = intersectCount(contextWords, targetWords);
-    // Short anchors are only critical when neither the anchor nor surrounding context
-    // helps identify the destination topic.
-    const anchorTooShort = anchorWords.length <= 2 && overlapAnchor === 0 && overlapContext === 0;
-    if (anchorTooShort) {
-        score -= 20;
-        reasons.push("ANCHOR_TOO_SHORT");
-    }
-
-    const mismatch = Boolean(targetWords.length && overlapAnchor === 0 && overlapContext === 0);
-    if (mismatch) {
-        score -= 35;
-        reasons.push("MISMATCH_TOPIC");
-    }
-
-    if (input.hierarchyViolationReason) {
-        score -= 35;
-        reasons.push("HIERARCHY_VIOLATION");
-    }
-
-    const anchorVague = !generic && anchorWords.length <= 3 && overlapAnchor === 0;
-    if (anchorVague) {
-        score -= 10;
-        reasons.push("ANCHOR_VAGUE");
-    }
-
-    const overOptimized = input.anchorDuplicateSourceCount >= 3 || input.anchorDuplicateCount >= 3;
-    if (overOptimized) {
-        score -= 20;
-        reasons.push("OVER_OPTIMIZED_ANCHOR");
-    }
-
-    const linkChaining = input.contextGroupCount >= 3;
-    if (linkChaining) {
-        score -= 15;
-        reasons.push("LINK_CHAINING");
-    }
 
     const hiddenPattern =
-        anchorText.trim().length <= 1 ||
+        anchorText.trim().length === 0 ||
         anchorText === "[Sem texto]" ||
         anchorText === "[Imagem]";
     if (hiddenPattern) {
-        score -= 40;
+        score -= 20;
         reasons.push("HIDDEN_LINK_PATTERN");
     }
 
-    if (input.supportMissingPillar) {
-        score -= 25;
-        reasons.push("SUPPORT_NOT_LINKING_PILLAR");
-    }
-
-    const sameTargetTooMany = input.sameTargetCount >= 4;
-    if (sameTargetTooMany) {
-        score -= 12;
-        reasons.push("SAME_TARGET_TOO_MANY");
-    }
-
-    const highLinkDensity = input.linkDensity >= 4 && input.internalCount >= 6;
-    if (highLinkDensity) {
-        score -= 12;
-        reasons.push("HIGH_LINK_DENSITY");
-    }
-
-    const lowValueLink =
-        input.sourceRole === "SUPPORT" &&
-        input.targetRole === "SUPPORT" &&
-        overlapAnchor === 0 &&
-        overlapContext === 0;
-    if (lowValueLink) {
-        score -= 10;
-        reasons.push("LOW_VALUE_LINK");
-    }
-
     if (overlapAnchor >= 2) {
-        score += 8;
+        score += 5;
         reasons.push("GOOD_MATCH");
     } else if (overlapAnchor === 1) {
-        score += 4;
+        score += 2;
         reasons.push("PARTIAL_MATCH");
     }
 
-    if (input.sourceRole === "SUPPORT" && input.targetRole === "PILLAR") {
-        score += 6;
-        reasons.push("PILLAR_SUPPORT_OK");
-    }
-
-    if (input.sourceRole === "PILLAR" && input.targetRole === "SUPPORT") {
-        score += 4;
-        reasons.push("PILLAR_DISTRIBUTION_OK");
-    }
-
-    const spamRiskBase = [
-        generic ? 20 : 0,
-        anchorTooShort ? 10 : 0,
-        overOptimized ? 25 : 0,
-        linkChaining ? 20 : 0,
-        sameTargetTooMany ? 15 : 0,
-        highLinkDensity ? 20 : 0,
-        input.genericAnchorRatio >= 0.3 && input.internalCount >= 6 ? 15 : 0,
-    ].reduce((sum, val) => sum + val, 0);
-
-    const spamRisk = clampScore(spamRiskBase);
-    if (spamRisk >= 40) {
-        reasons.push("POTENTIAL_SPAM_PATTERN");
-        score -= spamRisk >= 70 ? 20 : 10;
-    }
+    // Text overlap can inform a human review, but is not enough to infer semantic
+    // mismatch or spam. Synonyms and conceptual relations need contextual review.
+    const mismatch = false;
+    const spamRisk = 0;
 
     score = clampScore(score);
 
     const uniqueReasons = Array.from(new Set(reasons));
-    const hasCritical = uniqueReasons.some((reason) => CRITICAL_REASONS.has(reason)) || spamRisk >= 70;
+    const hasCritical = false;
     const hasWarning = uniqueReasons.some((reason) => WARNING_REASONS.has(reason));
 
-    const descriptiveAnchor = anchorWords.length >= 3 && overlapAnchor >= 1;
+    const descriptiveAnchor = anchorWords.length >= 2 && overlapAnchor >= 1;
     let label: "STRONG" | "OK" | "WEAK" = "OK";
 
     if (hasCritical) label = "WEAK";
@@ -392,7 +261,7 @@ function buildDeterministicAudit(input: {
         score,
         label,
         reasons: uniqueReasons,
-        suggestedAnchor: buildSuggestedAnchor(input.targetTitle, input.targetKeyword),
+        suggestedAnchor: undefined,
         mismatch,
         spamRisk,
         hasCritical,
@@ -457,20 +326,8 @@ function mergeAudit(
 }
 
 function pickAction(reasons: string[]) {
-    if (reasons.includes("HIERARCHY_VIOLATION")) {
-        return "CHANGE_TARGET";
-    }
-    if (reasons.includes("HIDDEN_LINK_PATTERN") || reasons.includes("LINK_CHAINING") || reasons.includes("OVER_OPTIMIZED_ANCHOR")) {
-        return "REMOVE_LINK";
-    }
-    if (reasons.includes("HIGH_LINK_DENSITY") || reasons.includes("SAME_TARGET_TOO_MANY") || reasons.includes("POTENTIAL_SPAM_PATTERN")) {
-        return "REMOVE_LINK";
-    }
-    if (reasons.includes("MISMATCH_TOPIC") || reasons.includes("LOW_VALUE_LINK")) {
-        return "CHANGE_TARGET";
-    }
-    if (reasons.includes("SUPPORT_NOT_LINKING_PILLAR")) {
-        return "ADD_INTERNAL_LINK";
+    if (reasons.includes("HIDDEN_LINK_PATTERN")) {
+        return "CHANGE_ANCHOR";
     }
     if (reasons.includes("ANCHOR_GENERIC") || reasons.includes("ANCHOR_TOO_SHORT") || reasons.includes("ANCHOR_VAGUE")) {
         return "CHANGE_ANCHOR";
@@ -481,17 +338,17 @@ function pickAction(reasons: string[]) {
 function buildRecommendation(action: string, suggestedAnchor?: string) {
     if (action === "CHANGE_ANCHOR") {
         return suggestedAnchor
-            ? `Use a ancora sugerida: "${suggestedAnchor}".`
-            : "Troque a ancora por um termo descritivo do destino.";
+            ? `Avalie se a sugestao cabe naturalmente: "${suggestedAnchor}".`
+            : "Use texto descritivo no link; se ele envolver uma imagem, confira se o alt a descreve.";
     }
     if (action === "CHANGE_TARGET") {
-        return "Aponte para a pagina mais relevante do silo (idealmente o Pilar).";
+        return "Confira se outro destino responde melhor ao contexto deste trecho.";
     }
     if (action === "REMOVE_LINK") {
-        return "Remova ou reduza este link para evitar excesso ou padrao de spam.";
+        return "Revise se o link e útil e visivel para o leitor antes de removê-lo.";
     }
     if (action === "ADD_INTERNAL_LINK") {
-        return "Adicione um link do post de suporte/apoio para o Pilar com ancora descritiva.";
+        return "Avalie se existe uma ligação contextual útil para complementar este conteúdo.";
     }
     return "Link OK. Manter.";
 }
@@ -555,39 +412,6 @@ function normalizeSiloHierarchy(args: {
     });
 
     return { map, pillarId };
-}
-
-function getHierarchyViolationReason(args: {
-    sourceId: string;
-    targetId: string;
-    hierarchyMap: Map<string, NormalizedHierarchyEntry>;
-}) {
-    const source = args.hierarchyMap.get(args.sourceId);
-    const target = args.hierarchyMap.get(args.targetId);
-    if (!source || !target) return null;
-
-    if (source.role === "PILLAR") {
-        return target.role === "SUPPORT" ? null : "Pilar so pode linkar para suportes.";
-    }
-
-    if (source.role === "SUPPORT") {
-        if (target.role === "PILLAR") return null;
-        if (
-            target.role === "SUPPORT" &&
-            typeof source.supportIndex === "number" &&
-            typeof target.supportIndex === "number" &&
-            Math.abs(source.supportIndex - target.supportIndex) === 1
-        ) {
-            return null;
-        }
-        return "Suporte so pode linkar para o Pilar ou suportes vizinhos (N-1/N+1).";
-    }
-
-    if (source.role === "AUX") {
-        return target.role === "PILLAR" ? null : "Auxiliar so pode linkar para o Pilar.";
-    }
-
-    return null;
 }
 
 export async function auditSiloAction(payload: z.infer<typeof auditSchema>) {
@@ -690,6 +514,7 @@ export async function auditSiloAction(payload: z.infer<typeof auditSchema>) {
         });
 
         const currentFingerprint = await generateFingerprint({
+            auditPolicyVersion: "semantic-google-aligned-2026-11-26-v2",
             posts: siloPosts,
             links: internalOccurrences.map((o) => ({
                 id: o.id,
@@ -847,14 +672,13 @@ export async function auditSiloAction(payload: z.infer<typeof auditSchema>) {
         }
 
         if (supportOrAuxWithoutPillar.length) {
-            healthScore -= Math.min(30, supportOrAuxWithoutPillar.length * 10);
             supportOrAuxWithoutPillar.forEach((postId) => {
                 const role = normalizedHierarchy.map.get(postId)?.role ?? "SUPPORT";
                 const roleLabel = role === "AUX" ? "Apoio" : "Suporte";
                 issues.push({
-                    severity: "high",
-                    message: `${roleLabel} nao linka para o Pilar.`,
-                    action: "Adicione um link para o Pilar com ancora descritiva.",
+                    severity: "low",
+                    message: `${roleLabel} ainda nao tem link para o Pilar.`,
+                    action: "Avalie esse link se ele ajudar o leitor a entender a relacao entre os conteudos; nao e uma exigencia de SEO.",
                     targetPostId: postId,
                 });
             });
@@ -871,116 +695,21 @@ export async function auditSiloAction(payload: z.infer<typeof auditSchema>) {
         }
 
         if (pillarMissingSupports.length) {
-            healthScore -= Math.min(8, pillarMissingSupports.length * 2);
             issues.push({
                 severity: "low",
-                message: "Recomendado: Pilar distribuir links para suportes quando fizer sentido.",
-                action: "Inclua links do Pilar para suportes publicados ao longo da evolucao do silo.",
+                message: "O Pilar ainda nao aponta para alguns suportes.",
+                action: "Avalie os destinos um a um; adicione apenas links que ampliem o contexto para o leitor.",
                 targetPostId: pillarId ?? undefined,
             });
         }
 
-        const hierarchyViolationByOccurrenceId = new Map<string, string>();
-        internalOccurrences.forEach((occ) => {
-            const targetId = occ.target_post_id ? String(occ.target_post_id) : null;
-            if (!targetId) return;
-            const reason = getHierarchyViolationReason({
-                sourceId: String(occ.source_post_id),
-                targetId,
-                hierarchyMap: normalizedHierarchy.map,
-            });
-            if (!reason) return;
-            hierarchyViolationByOccurrenceId.set(String(occ.id), reason);
-        });
-
-        if (hierarchyViolationByOccurrenceId.size > 0) {
-            healthScore -= Math.min(35, hierarchyViolationByOccurrenceId.size * 6);
-            Array.from(hierarchyViolationByOccurrenceId.entries())
-                .slice(0, 12)
-                .forEach(([occurrenceId, reason]) => {
-                    issues.push({
-                        severity: "high",
-                        message: "Link interno viola a hierarquia do silo.",
-                        action: reason,
-                        occurrenceId,
-                    });
-                });
-        }
-
-        const anchorCounts = new Map<string, number>();
-        const anchorSourceCounts = new Map<string, number>();
-        const targetCounts = new Map<string, number>();
-        const contextCounts = new Map<string, number>();
-        const internalCountsBySource = new Map<string, number>();
-        const genericCountsBySource = new Map<string, number>();
-
-        const wordCountByPost = new Map<string, number>();
-        postsData?.forEach((post) => {
-            const html = typeof post.content_html === "string" ? post.content_html : "";
-            const wordCount = countWords(stripHtml(html));
-            wordCountByPost.set(post.id, wordCount);
-        });
-
-        internalOccurrences.forEach((occ) => {
-            const pairKey = `${occ.source_post_id}::${occ.target_post_id}`;
-            const anchorKey = `${pairKey}::${normalizeText(occ.anchor_text || "")}`;
-            anchorCounts.set(anchorKey, (anchorCounts.get(anchorKey) ?? 0) + 1);
-
-            const anchorSourceKey = `${occ.source_post_id}::${normalizeText(occ.anchor_text || "")}`;
-            anchorSourceCounts.set(anchorSourceKey, (anchorSourceCounts.get(anchorSourceKey) ?? 0) + 1);
-
-            const targetKey = `${occ.source_post_id}::${occ.target_post_id}`;
-            targetCounts.set(targetKey, (targetCounts.get(targetKey) ?? 0) + 1);
-
-            const contextNorm = normalizeText(occ.context_snippet || "");
-            const contextKey =
-                contextNorm.length >= 20
-                    ? `${occ.source_post_id}::${contextNorm}`
-                    : `${occ.source_post_id}::${occ.id}`;
-            contextCounts.set(contextKey, (contextCounts.get(contextKey) ?? 0) + 1);
-
-            internalCountsBySource.set(
-                occ.source_post_id,
-                (internalCountsBySource.get(occ.source_post_id) ?? 0) + 1
-            );
-            if (isGenericAnchor(occ.anchor_text || "")) {
-                genericCountsBySource.set(
-                    occ.source_post_id,
-                    (genericCountsBySource.get(occ.source_post_id) ?? 0) + 1
-                );
-            }
-        });
-
-        const supportsMissingPillarSet = new Set(supportOrAuxWithoutPillar);
-
         const linkAuditsBase = internalOccurrences.map((occ) => {
             const targetPost = postsMap.get(occ.target_post_id!);
-            const sourceHierarchy = normalizedHierarchy.map.get(String(occ.source_post_id));
-            const targetHierarchy = normalizedHierarchy.map.get(String(occ.target_post_id!));
-            const internalCount = internalCountsBySource.get(occ.source_post_id) ?? 0;
-            const genericCount = genericCountsBySource.get(occ.source_post_id) ?? 0;
-            const wordCount = wordCountByPost.get(occ.source_post_id) ?? 0;
-            const linkDensity = wordCount > 0 ? internalCount / (wordCount / 100) : internalCount;
             const baseAudit = buildDeterministicAudit({
                 anchorText: occ.anchor_text,
                 contextSnippet: occ.context_snippet,
-                sourceRole: sourceHierarchy?.role ?? roleMap.get(occ.source_post_id) ?? null,
-                targetRole: targetHierarchy?.role ?? roleMap.get(occ.target_post_id!) ?? null,
-                hierarchyViolationReason: hierarchyViolationByOccurrenceId.get(String(occ.id)) ?? null,
                 targetTitle: targetPost?.title,
-                targetKeyword: targetPost?.focus_keyword ?? null,
                 targetEntities: Array.isArray(targetPost?.entities) ? targetPost?.entities.filter(Boolean).slice(0, 10) : [],
-                anchorDuplicateCount:
-                    anchorCounts.get(`${occ.source_post_id}::${occ.target_post_id}::${normalizeText(occ.anchor_text || "")}`) ??
-                    1,
-                anchorDuplicateSourceCount:
-                    anchorSourceCounts.get(`${occ.source_post_id}::${normalizeText(occ.anchor_text || "")}`) ?? 1,
-                sameTargetCount: targetCounts.get(`${occ.source_post_id}::${occ.target_post_id}`) ?? 1,
-                contextGroupCount: contextCounts.get(`${occ.source_post_id}::${normalizeText(occ.context_snippet || "")}`) ?? 1,
-                linkDensity,
-                internalCount,
-                supportMissingPillar: supportsMissingPillarSet.has(occ.source_post_id),
-                genericAnchorRatio: internalCount ? genericCount / internalCount : 0,
             });
 
             return {
@@ -1116,17 +845,6 @@ export async function auditSiloAction(payload: z.infer<typeof auditSchema>) {
 
         healthScore = clampScore(healthScore);
 
-        let maxScore = 100;
-        if (weakPct >= 15) maxScore = Math.min(maxScore, 85);
-        if (mismatchCount > 0) maxScore = Math.min(maxScore, 95);
-        if (mismatchCount >= 3) maxScore = Math.min(maxScore, 80);
-        if (genericAnchorCount >= 5) maxScore = Math.min(maxScore, 70);
-        if (supportOrAuxWithoutPillar.length) maxScore = Math.min(maxScore, 60);
-        if (pillarMissingSupports.length) maxScore = Math.min(maxScore, 92);
-        if (hierarchyViolationByOccurrenceId.size > 0) maxScore = Math.min(maxScore, 65);
-        if (hierarchyViolationByOccurrenceId.size >= 3) maxScore = Math.min(maxScore, 55);
-
-        healthScore = Math.min(healthScore, maxScore);
         healthScore = Math.max(0, healthScore);
 
         const siloStatus = healthScore < 50 ? "CRITICAL" : healthScore < 80 ? "WARNING" : "OK";
@@ -1189,7 +907,7 @@ export async function auditSiloAction(payload: z.infer<typeof auditSchema>) {
                 spam_risk_high_count: spamRiskHighCount,
                 supports_without_pillar_count: supportOrAuxWithoutPillar.length,
                 pillar_missing_supports_count: pillarMissingSupports.length,
-                hierarchy_violations_count: hierarchyViolationByOccurrenceId.size,
+                hierarchy_violations_count: 0,
                 ai_status: aiStatus,
             },
         };

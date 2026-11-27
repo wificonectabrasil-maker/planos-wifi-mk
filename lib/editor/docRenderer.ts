@@ -193,6 +193,7 @@ function renderMarks(text: string, marks: Array<{ type: string; attrs?: Record<s
           rel: attrs.rel || null,
           target: attrs.target || null,
           "data-link-type": attrs["data-link-type"] || null,
+          "data-affiliate-source": attrs["data-affiliate-source"] === "manual" ? "manual" : null,
           "data-post-id": attrs["data-post-id"] || null,
           "data-entity": attrs["data-entity"] || null,
           "data-entity-type": attrs["data-entity-type"] || null,
