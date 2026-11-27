@@ -11,6 +11,7 @@ import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 
 type TargetHierarchy = {
     id: string;
+    title: string;
     slug: string;
     urls: string[];
     role: "PILLAR" | "SUPPORT" | "AUX" | null;
@@ -285,7 +286,6 @@ export function LinkHygienePanel() {
 
     useEffect(() => {
         if (!meta.siloId) {
-            setSiloTargets([]);
             return;
         }
 
@@ -299,6 +299,7 @@ export function LinkHygienePanel() {
                     items
                         .map((item: any) => ({
                             id: String(item.id ?? ""),
+                            title: String(item.title ?? ""),
                             slug: String(item.slug ?? ""),
                             urls: [
                                 item.siloSlug && item.slug ? buildPostCanonicalPath(item.siloSlug, item.slug)! : "",
@@ -510,9 +511,10 @@ export function LinkHygienePanel() {
                 text: link.text,
                 type: link.type,
                 dataPostId: link.dataPostId ?? null,
+                targetTitle: meta.siloId ? siloTargets.find((target) => target.id === link.dataPostId)?.title ?? null : null,
             }))
         );
-    }, [links, plan]);
+    }, [links, meta.siloId, plan, siloTargets]);
 
     const getLinkPosition = (from: number) => {
         const textLength = docText.length;

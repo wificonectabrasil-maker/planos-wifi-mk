@@ -21,6 +21,8 @@ import {
 import { requireAdminSession } from "@/lib/admin/auth";
 import { buildPostCanonicalPath, buildSiloCanonicalPath, normalizeCanonicalPath } from "@/lib/seo/canonical";
 import { normalizeSlugInput, SLUG_PATTERN } from "@/lib/slug";
+import { validateCanonicalForPublish } from "@/lib/seo/publish-validation";
+import { findProvisionalEditorialMarkers } from "@/lib/editorial/provisional-markers";
 
 const PostSlugSchema = z
   .string()
@@ -446,7 +448,46 @@ export async function saveEditorPost(payload: unknown) {
         ? new Date(data.reviewed_at).toISOString()
         : null
       : undefined;
-  const canonicalPath = buildPostCanonicalPath(finalSiloSlug, data.slug) ?? normalizeCanonicalPath(data.canonical_path) ?? null;
+  const expectedCanonicalPath = buildPostCanonicalPath(finalSiloSlug, data.slug);
+  const isAlreadyPublished = Boolean(post.published || post.published_at || post.status === "published");
+  const submittedCanonicalPath = normalizeCanonicalPath(data.canonical_path);
+  const storedCanonicalPath = normalizeCanonicalPath(post.canonical_path);
+  if (isAlreadyPublished && (
+    data.slug !== post.slug ||
+    data.silo_id !== post.silo_id ||
+    (submittedCanonicalPath !== storedCanonicalPath && submittedCanonicalPath !== buildPostCanonicalPath(post.silo?.slug, post.slug))
+  )) {
+    throw new Error("URL_CANONICAL_LOCKED: silo, slug e canonical ficam bloqueados depois da publicação.");
+  }
+  // A published legacy post without a stored canonical keeps its existing URL behavior;
+  // accepting the displayed derived value never writes a new canonical after publication.
+  const canonicalPath = isAlreadyPublished
+    ? storedCanonicalPath
+    : submittedCanonicalPath ?? expectedCanonicalPath ?? null;
+  const publishAttempt = data.status === "published";
+  if (publishAttempt) {
+    const canonicalError = validateCanonicalForPublish(data.canonical_path, expectedCanonicalPath, resolveSiteUrl());
+    if (canonicalError) throw new Error(canonicalError);
+    const $publish = cheerio.load(data.content_html ?? "");
+    $publish("script,style,noscript,template,[hidden],[aria-hidden='true']").remove();
+    const provisionalMarkers = findProvisionalEditorialMarkers($publish.root().text());
+    if (provisionalMarkers.length) {
+      throw new Error(`Remova os marcadores editoriais provisórios antes de publicar: ${provisionalMarkers.map((marker) => `${marker.label} (${marker.count})`).join(", ")}.`);
+    }
+    const validation = await validatePostForPublish(data.id, {
+      links: extractLinksFromJson(data.content_json, { siloSlug: finalSiloSlug }),
+      html: data.content_html ?? "",
+      title: data.title,
+      target_keyword: data.target_keyword,
+      meta_description: metaDescription ?? "",
+      canonicalPath: data.canonical_path,
+      slug: data.slug,
+      siloSlug: finalSiloSlug,
+      heroImageUrl: data.hero_image_url,
+      heroImageAlt: data.hero_image_alt,
+    });
+    if (validation.errors.length) throw new Error(validation.errors.join(" | "));
+  }
   const isPillarRole = data.silo_role === "PILLAR";
   const isAuxRole = data.silo_role === "AUX";
   const normalizedSiloOrder =
@@ -712,13 +753,6 @@ export async function saveEditorPost(payload: unknown) {
 
 
 
-  if ((data.status ?? undefined) === "published") {
-    const validation = await validatePostForPublish(data.id, { links, html: data.content_html ?? "", title: data.title, target_keyword: data.target_keyword, meta_description: metaDescription ?? "" });
-    if (validation.errors.length) {
-      throw new Error(validation.errors.join(" | "));
-    }
-  }
-
   await revalidatePostPaths(data.id);
   return { ok: true as const, updatedAt: savedUpdatedAt };
 }
@@ -900,21 +934,6 @@ function extractListItemsFromHtml(html: string, limit = 5) {
   return items;
 }
 
-function detectFaqFromHtml(html: string, limit = 3) {
-  if (!html) return [];
-  const faqs: Array<{ question: string; answer: string }> = [];
-  const h2Regex = /<h2[^>]*>([\s\S]*?)<\/h2>\s*<p[^>]*>([\s\S]*?)<\/p>/gi;
-  let match: RegExpExecArray | null = null;
-  while ((match = h2Regex.exec(html)) && faqs.length < limit) {
-    const q = (match[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    const a = (match[2] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-    if (q.endsWith("?") && a) {
-      faqs.push({ question: q, answer: a });
-    }
-  }
-  return faqs;
-}
-
 function detectYouTubeEmbed(html: string) {
   if (!html) return false;
   return /youtube\.com\/embed\/|youtube\.com\/watch\?v=|youtu\.be\//i.test(html);
@@ -927,94 +946,20 @@ function anchorWordCount(links: ExtractedLink[]) {
   }, 0);
 }
 
-function normalizeHrefToPath(href: string): string | null {
-  const raw = String(href ?? "").trim();
-  if (!raw) return null;
-  if (/^(#|mailto:|tel:|javascript:)/i.test(raw)) return null;
-  try {
-    const url = new URL(raw, "https://local.internal");
-    return url.pathname.replace(/\/+$/g, "") || "/";
-  } catch {
-    return null;
-  }
-}
-
-function safeDecode(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
-
-function normalizeRelativeHrefToSiloPath(href: string, siloSlug: string): string | null {
-  const raw = String(href ?? "").trim();
-  if (!raw) return null;
-  if (/^(#|mailto:|tel:|javascript:)/i.test(raw)) return null;
-  if (/^(https?:)?\/\//i.test(raw)) return null;
-  if (raw.startsWith("/")) return null;
-
-  const cleaned = raw
-    .replace(/^\.\//, "")
-    .replace(/^\/+/, "")
-    .split(/[?#]/)[0]
-    .trim();
-  if (!cleaned) return null;
-
-  const normalizedSlug = String(siloSlug ?? "").trim().replace(/^\/+|\/+$/g, "").toLowerCase();
-  if (!normalizedSlug) return null;
-  return `/${normalizedSlug}/${cleaned}`.replace(/\/+$/g, "");
-}
-
-function isInternalHref(href: string): boolean {
-  const raw = String(href ?? "").trim();
-  if (!raw) return false;
-  if (/^(#|mailto:|tel:|javascript:)/i.test(raw)) return false;
-  if (/^(https?:)?\/\//i.test(raw)) {
-    const path = normalizeHrefToPath(raw);
-    return Boolean(path);
-  }
-  return true;
-}
-
-function extractHrefCandidatesFromHtml(html: string): string[] {
-  if (!html) return [];
-  const $ = cheerio.load(html);
-  const fromAnchors = $("a[href]")
-    .map((_index, element) => String($(element).attr("href") ?? "").trim())
-    .get();
-  const fromDataHrefs = $("[data-href]")
-    .map((_index, element) => String($(element).attr("data-href") ?? "").trim())
-    .get();
-  return [...fromAnchors, ...fromDataHrefs].filter(Boolean);
-}
-
-function hasSiloReference(href: string, siloSlug: string): boolean {
-  const normalizedSlug = safeDecode(String(siloSlug).trim().replace(/^\/+|\/+$/g, "")).toLowerCase();
-  if (!normalizedSlug) return false;
-
-  const pathCandidates = [normalizeHrefToPath(href), normalizeRelativeHrefToSiloPath(href, normalizedSlug)].filter(
-    Boolean
-  ) as string[];
-  if (!pathCandidates.length) return false;
-
-  const hubPath = `/silos/${normalizedSlug}`; // legado de hub
-  const canonicalHubPath = `/${normalizedSlug}`; // hub atual
-  const canonicalPostPrefix = `/${normalizedSlug}/`; // posts do silo
-  const legacyPostPrefix = `/silos/${normalizedSlug}/`; // legado antigo /silos/{silo}/{post}
-
-  for (const candidate of pathCandidates) {
-    const normalizedPath = safeDecode(candidate).toLowerCase();
-    if (normalizedPath === hubPath || normalizedPath === canonicalHubPath) return true;
-    if (normalizedPath.startsWith(canonicalPostPrefix) || normalizedPath.startsWith(legacyPostPrefix)) return true;
-  }
-
-  return false;
-}
-
 export async function validatePostForPublish(
   postId: string,
-  opts?: { links?: ExtractedLink[]; html?: string; title?: string; target_keyword?: string; meta_description?: string }
+  opts?: {
+    links?: ExtractedLink[];
+    html?: string;
+    title?: string;
+    target_keyword?: string;
+    meta_description?: string;
+    canonicalPath?: string | null;
+    slug?: string;
+    siloSlug?: string | null;
+    heroImageUrl?: string | null;
+    heroImageAlt?: string | null;
+  }
 ) {
   const post = await adminGetPostById(postId);
   if (!post) {
@@ -1033,44 +978,29 @@ export async function validatePostForPublish(
   if (!post.title || !post.slug || !(opts?.target_keyword ?? post.target_keyword)) {
     errors.push("Campos obrigatorios ausentes (titulo, slug ou target keyword)");
   }
+  const effectiveSlug = opts?.slug ?? post.slug;
+  const effectiveSiloSlug = opts?.siloSlug ?? post.silo?.slug ?? null;
+  const expectedCanonicalPath = buildPostCanonicalPath(effectiveSiloSlug, effectiveSlug);
+  const canonicalValue = opts?.canonicalPath !== undefined ? opts.canonicalPath : post.canonical_path;
+  const canonicalError = validateCanonicalForPublish(canonicalValue, expectedCanonicalPath, resolveSiteUrl());
+  if (canonicalError) errors.push(canonicalError);
+  const $body = cheerio.load(html);
+  $body("script,style,noscript,template,[hidden],[aria-hidden='true']").remove();
+  const provisionalMarkers = findProvisionalEditorialMarkers($body.root().text());
+  if (provisionalMarkers.length) {
+    errors.push(`Marcadores provisórios encontrados no corpo: ${provisionalMarkers.map((marker) => `${marker.label} (${marker.count})`).join(", ")}.`);
+  }
   if (!post.meta_description && !(opts?.meta_description)) {
     warnings.push("Meta description ausente");
   }
-  if (post.hero_image_url && !post.hero_image_alt) {
+  const heroImageUrl = opts?.heroImageUrl !== undefined ? opts.heroImageUrl : post.hero_image_url;
+  const heroImageAlt = opts?.heroImageAlt !== undefined ? opts.heroImageAlt : post.hero_image_alt;
+  if (heroImageUrl && !heroImageAlt) {
     errors.push("Alt text da imagem de capa Ã© obrigatÃ³rio");
   }
 
-  const siloSlug = post.silo?.slug ?? null;
-  if (siloSlug) {
-    const normalizedSiloRole = String(post.silo_role ?? "SUPPORT").toUpperCase();
-    const isPillarPost = normalizedSiloRole === "PILLAR";
-    const hasInternalTarget = links.some((link) => Boolean(link.target_post_id));
-    const candidates = [
-      ...links.map((link) => (typeof link.target_url === "string" ? link.target_url : "")).filter(Boolean),
-      ...extractHrefCandidatesFromHtml(html),
-    ];
-    const hasAnyInternalLink = hasInternalTarget || candidates.some((href) => isInternalHref(href));
-    const hasLinkToSilo = hasInternalTarget || candidates.some((href) => hasSiloReference(href, siloSlug));
-    if (!hasLinkToSilo) {
-      if (isPillarPost) {
-        if (hasAnyInternalLink) {
-          warnings.push(
-            "Pilar com links internos, mas nenhum para o silo atual. Recomenda-se linkar para o hub ou para suportes/apoio quando existirem."
-          );
-        } else {
-          warnings.push(
-            "Post pilar sem link interno para o silo. Recomendado linkar para o hub ou para suportes/apoio quando existirem."
-          );
-        }
-      } else if (hasAnyInternalLink) {
-        errors.push(
-          "Links internos detectados, mas nenhum aponta para o silo atual. Adicione link para o hub ou para um post do mesmo silo."
-        );
-      } else {
-        errors.push("Necessario pelo menos um link interno para o silo (hub ou post do mesmo silo)");
-      }
-    }
-  }
+  // Internal-link quantity and same-silo boundaries are editorial recommendations,
+  // not Google publication requirements. Keep these rules informational only.
 
   const badAffiliate = links.filter((l) => {
     const flags = l.rel_flags ?? [];
@@ -1081,11 +1011,7 @@ export async function validatePostForPublish(
     errors.push("Links de afiliado precisam de rel=sponsored");
   }
 
-  if (density > 4) {
-    errors.push("Densidade de ancora acima de 4%");
-  } else if (density > 3) {
-    warnings.push("Densidade de ancora acima de 3%");
-  }
+  if (density > 3) warnings.push(`Links ocupam ${density.toFixed(1)}% das palavras do corpo; revise a naturalidade dos contextos (indicador, sem limite de publicação).`);
 
   const targetKw = opts?.target_keyword ?? post.target_keyword;
   if (post.silo_id && targetKw) {
@@ -1111,27 +1037,8 @@ export async function validatePostForPublish(
     warnings.push("Ancoras repetidas mais de 2x no mesmo post");
   }
 
-  // Schema checklist
-  const schemaType = post.schema_type ?? "article";
-  if (schemaType === "review") {
-    const products = Array.isArray(post.amazon_products) ? post.amazon_products : [];
-    if (!products.length) {
-      errors.push("Schema Review exige pelo menos 1 produto (amazon_products)");
-    }
-  }
-  if (schemaType === "howto") {
-    const steps = Array.isArray(post.howto_json) ? post.howto_json : [];
-    if (!steps.length) {
-      errors.push("Schema HowTo exige passos (howto_json) ou conteÃºdo estruturado");
-    }
-  }
-  if (schemaType === "faq") {
-    const faq = Array.isArray(post.faq_json) ? post.faq_json : [];
-    const detectedFaq = detectFaqFromHtml(html);
-    if (!faq.length && !detectedFaq.length) {
-      errors.push("Schema FAQ exige perguntas e respostas (faq_json ou H2 + parÃ¡grafo)");
-    }
-  }
+  // Structured data can help search engines understand content, but it is not a
+  // publication prerequisite for ordinary editorial articles.
 
   const title = opts?.title ?? post.title ?? "";
   const isTopList = /top|melhor|melhores|lista|ranking/i.test(title);

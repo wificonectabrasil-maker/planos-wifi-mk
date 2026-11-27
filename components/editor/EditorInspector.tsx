@@ -86,6 +86,12 @@ export function EditorInspector() {
   }, [siloSummary]);
   const isPillarRole = meta.siloRole === "PILLAR";
   const isAuxRole = meta.siloRole === "AUX";
+  const setSlugPreservingExplicitCanonical = (value: string) => {
+    const slug = normalizeSlugInput(value);
+    const currentDerived = buildPostCanonicalPath(siloSlug, meta.slug);
+    const nextDerived = buildPostCanonicalPath(siloSlug, slug);
+    setMeta({ slug, ...(meta.canonicalPath === currentDerived && nextDerived ? { canonicalPath: nextDerived } : {}) });
+  };
   const siloHubPath = useMemo(() => {
     const slugFromSummary = siloSummary?.siloSlug ?? "";
     return buildSiloCanonicalPath(slugFromSummary || siloSlug) ?? "";
@@ -334,10 +340,11 @@ export function EditorInspector() {
             >
               <input
                 value={meta.slug}
-                onChange={(event) => setMeta({ slug: normalizeSlugInput(event.target.value) })}
+                disabled={meta.status === "published"}
+                onChange={(event) => setSlugPreservingExplicitCanonical(event.target.value)}
                 onPaste={(event) => {
                   event.preventDefault();
-                  setMeta({ slug: normalizeSlugInput(event.clipboardData.getData("text")) });
+                  setSlugPreservingExplicitCanonical(event.clipboardData.getData("text"));
                 }}
                 pattern="[a-z0-9]+([-_][a-z0-9]+)*"
                 autoCapitalize="none"
@@ -346,6 +353,9 @@ export function EditorInspector() {
                 className="w-full rounded-md border border-(--border) bg-(--surface) px-3 py-2 text-sm outline-none"
               />
             </Field>
+            {meta.status === "published" ? (
+              <p className="text-[11px] text-(--muted)">Slug e canonical ficam bloqueados após a publicação para preservar a URL do artigo.</p>
+            ) : null}
 
             <Field label="Keyword principal">
               <input
@@ -567,12 +577,18 @@ export function EditorInspector() {
               <Field label="Silo (obrigatório)">
                 <select
                   value={meta.siloId}
-                  onChange={(event) =>
+                  disabled={meta.status === "published"}
+                  onChange={(event) => {
+                    const nextSiloId = event.target.value;
+                    const currentDerived = buildPostCanonicalPath(siloSlug, meta.slug);
+                    const nextSiloSlug = silos.find((silo) => silo.id === nextSiloId)?.slug ?? "";
+                    const nextDerived = buildPostCanonicalPath(nextSiloSlug, meta.slug);
                     setMeta({
-                      siloId: event.target.value,
+                      siloId: nextSiloId,
                       replaceExistingPillar: false,
-                    })
-                  }
+                      ...(meta.canonicalPath === currentDerived && nextDerived ? { canonicalPath: nextDerived } : {}),
+                    });
+                  }}
                   className="admin-select"
                 >
                   <option value="">Selecione um silo</option>
@@ -749,6 +765,7 @@ export function EditorInspector() {
             <Field label="Canonical">
               <input
                 value={meta.canonicalPath}
+                disabled={meta.status === "published"}
                 onChange={(event) => setMeta({ canonicalPath: event.target.value })}
                 placeholder="/silo/slug"
                 className="w-full rounded-md border border-(--border) bg-(--surface) px-3 py-2 text-sm outline-none"

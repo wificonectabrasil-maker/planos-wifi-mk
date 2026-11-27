@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Editor } from "@tiptap/react";
 import { LinkItem, EditorMeta } from "@/components/editor/types";
+import { findProvisionalEditorialMarkers } from "@/lib/editorial/provisional-markers";
 
 export type GuardianIssue = {
   id: string;
@@ -79,6 +80,16 @@ export function useContentGuardian(
 
       // Issues are contextual editorial/technical findings, not a Google ranking score.
       const newIssues: GuardianIssue[] = [];
+
+      const provisionalMarkers = findProvisionalEditorialMarkers(text);
+      if (provisionalMarkers.length) {
+        const details = provisionalMarkers.map((marker) => `${marker.label} (${marker.count})`).join(", ");
+        newIssues.push({
+          id: "provisional-prompts",
+          level: "warn",
+          message: `Revise marcadores editoriais provisórios antes de publicar: ${details}.`,
+        });
+      }
 
       // Rule: Amazon Sponsored
       if (amazonLinksWithoutSponsored > 0) {

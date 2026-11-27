@@ -62,7 +62,7 @@ function slugify(value: string) {
 }
 
 function resolvePostCanonicalPath(rawCanonical: string | null | undefined, siloSlug: string | null | undefined, slug: string | null | undefined) {
-  return buildPostCanonicalPath(siloSlug, slug) ?? normalizeCanonicalPath(rawCanonical) ?? "";
+  return normalizeCanonicalPath(rawCanonical) ?? buildPostCanonicalPath(siloSlug, slug) ?? "";
 }
 
 function normalizeImageDimension(value: unknown): number | undefined {
@@ -793,7 +793,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
       supportingKeywords: Array.isArray(post.supporting_keywords) ? post.supporting_keywords : [],
       entities: Array.isArray(post.entities) ? post.entities : [],
       schemaType: (post.schema_type as EditorMeta["schemaType"]) ?? "article",
-      status: (post.status as EditorMeta["status"]) ?? (post.published ? "published" : "draft"),
+      status: post.published || post.published_at || post.status === "published" ? "published" : (post.status as EditorMeta["status"]) ?? "draft",
       scheduledAt: toLocalInput(post.scheduled_at),
       canonicalPath: resolvePostCanonicalPath(post.canonical_path, post.silo?.slug, post.slug),
       heroImageUrl: post.hero_image_url ?? "",
@@ -932,7 +932,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
       supportingKeywords: Array.isArray(post.supporting_keywords) ? post.supporting_keywords : [],
       entities: Array.isArray(post.entities) ? post.entities : [],
       schemaType: (post.schema_type as EditorMeta["schemaType"]) ?? "article",
-      status: (post.status as EditorMeta["status"]) ?? (post.published ? "published" : "draft"),
+      status: post.published || post.published_at || post.status === "published" ? "published" : (post.status as EditorMeta["status"]) ?? "draft",
       scheduledAt: toLocalInput(post.scheduled_at),
       canonicalPath: resolvePostCanonicalPath(post.canonical_path, post.silo?.slug, post.slug),
       heroImageUrl: post.hero_image_url ?? "",
@@ -1937,7 +1937,7 @@ export function AdvancedEditor({ post, silos: initialSilos = [] }: Props) {
     ) => {
       if (versionConflictRef.current) return;
       const statusToSave = nextStatus ?? metaRef.current.status;
-      const canonicalPath = buildPostCanonicalPath(siloSlug, metaRef.current.slug);
+      const canonicalPath = metaRef.current.canonicalPath || buildPostCanonicalPath(siloSlug, metaRef.current.slug);
       const role = metaRef.current.siloRole ?? "SUPPORT";
       const isPillarRole = role === "PILLAR";
       const isAuxRole = role === "AUX";

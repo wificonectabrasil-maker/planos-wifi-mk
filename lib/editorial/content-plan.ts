@@ -39,6 +39,8 @@ export type ExistingPlanLink = {
   anchorText?: string | null;
   dataPostId?: string | null;
   targetSlug?: string | null;
+  targetTitle?: string | null;
+  targetKeyword?: string | null;
   type?: string | null;
 };
 
@@ -268,10 +270,23 @@ export function buildExpectedLinkAudit(
     .map((link) => ({
       href: String(link.href ?? ""),
       targetSlug: String(link.targetSlug ?? extractSlugFromHref(link.href)),
+      targetTitle: String(link.targetTitle ?? ""),
+      targetKeyword: String(link.targetKeyword ?? ""),
       anchor: String(link.anchorText ?? link.text ?? ""),
       type: String(link.type ?? ""),
     }))
-    .filter((link) => link.targetSlug);
+    .filter((link) => link.targetSlug || link.targetTitle || link.targetKeyword)
+    .filter((link) => link.type === "internal" || !link.type)
+    .map((link) => {
+      // Editorial briefs can retain an old slug after an article URL changes.
+      // Resolve the real destination by its title/target keyword when available.
+      const destinationPlan = findEditorialArticlePlan({
+        slug: link.targetSlug,
+        title: link.targetTitle,
+        keyword: link.targetKeyword,
+      });
+      return { ...link, targetSlug: destinationPlan?.slug ?? link.targetSlug };
+    });
 
   const targetCounts = internalSlugs.reduce<Map<string, number>>(
     (acc, link) => {

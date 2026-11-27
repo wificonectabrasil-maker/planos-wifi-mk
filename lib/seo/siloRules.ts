@@ -1,8 +1,8 @@
 /**
  * PADRÃO IDEAL DE SILO
  * 
- * Este arquivo define as regras de ouro para arquitetura de silos,
- * linkagem interna, semântica e validação automática.
+ * Este arquivo contém orientações internas para organizar conteúdo.
+ * Não representa fatores de ranking nem deve impor quotas editoriais.
  */
 
 export const SILO_RULES = {
@@ -10,12 +10,12 @@ export const SILO_RULES = {
     // 1) ESTRUTURA DO SILO
     // ========================================
     structure: {
-        minPillars: 1,
-        maxPillars: 1, // Apenas 1 pilar por silo
-        minSupports: 3,
-        maxSupports: 12,
+        minPillars: 0,
+        maxPillars: null,
+        minSupports: 0,
+        maxSupports: null,
         minAux: 0,
-        maxAux: 3,
+        maxAux: null,
     },
 
     // ========================================
@@ -131,16 +131,16 @@ export const SILO_RULES = {
     // ========================================
     kgr: {
         support: {
-            minWords: 4, // Suportes devem ter keywords longas (4+ palavras)
-            specific: true,
-            intentClear: true,
-            avoid: ["termos amplos", "genéricos"],
+            minWords: 0,
+            specific: false,
+            intentClear: false,
+            avoid: [],
         },
         pillar: {
-            broad: true, // Pilar é amplo e agregador
-            aggregator: true,
+            broad: false,
+            aggregator: false,
         },
-        rule: "KGR alimenta a base (suportes), Pilar colhe o topo",
+        rule: "Brief e hierarquia são contexto; intenção, utilidade e clareza prevalecem.",
     },
 
     // ========================================
@@ -148,16 +148,16 @@ export const SILO_RULES = {
     // ========================================
     positioning: {
         pillar: {
-            position: 1, // Sempre posição 1
-            locked: true,
+            position: null,
+            locked: false,
         },
         support: {
             startPosition: 2,
-            maxPosition: 10, // Flexível, mas normalmente 2-5
+            maxPosition: null,
             orderByImportance: true,
         },
         aux: {
-            startPosition: 11, // Apoio vem depois
+            startPosition: null,
             flexible: true,
         },
     },
@@ -167,10 +167,10 @@ export const SILO_RULES = {
     // ========================================
     metrics: {
         perPost: {
-            required: ["inboundCount", "outboundCount", "linkToPillar"],
+            required: [],
         },
         perConnection: {
-            required: ["count", "anchors", "anchorQuality", "semanticAlignment"],
+            required: [],
         },
     },
 
@@ -268,51 +268,10 @@ export function validateSiloStructure(counts: {
     supports: number;
     aux: number;
 }): SiloRuleViolation[] {
-    const violations: SiloRuleViolation[] = [];
-
-    if (counts.pillars < SILO_RULES.structure.minPillars) {
-        violations.push({
-            ruleId: "MIN_PILLARS",
-            severity: "error",
-            message: `Silo precisa de pelo menos ${SILO_RULES.structure.minPillars} post pilar`,
-            currentValue: counts.pillars,
-            expectedValue: SILO_RULES.structure.minPillars,
-        });
-    }
-
-    if (counts.pillars > SILO_RULES.structure.maxPillars) {
-        violations.push({
-            ruleId: "MAX_PILLARS",
-            severity: "error",
-            message: `Silo deve ter no máximo ${SILO_RULES.structure.maxPillars} post pilar`,
-            currentValue: counts.pillars,
-            expectedValue: SILO_RULES.structure.maxPillars,
-            suggestion: "Considere criar um novo silo ou reorganizar a hierarquia",
-        });
-    }
-
-    if (counts.supports < SILO_RULES.structure.minSupports) {
-        violations.push({
-            ruleId: "MIN_SUPPORTS",
-            severity: "warning",
-            message: `Silo ideal tem entre ${SILO_RULES.structure.minSupports} e ${SILO_RULES.structure.maxSupports} posts de suporte`,
-            currentValue: counts.supports,
-            expectedValue: SILO_RULES.structure.minSupports,
-        });
-    }
-
-    if (counts.supports > SILO_RULES.structure.maxSupports) {
-        violations.push({
-            ruleId: "MAX_SUPPORTS",
-            severity: "warning",
-            message: `Muitos posts de suporte (ideal: ${SILO_RULES.structure.maxSupports})`,
-            currentValue: counts.supports,
-            expectedValue: SILO_RULES.structure.maxSupports,
-            suggestion: "Considere dividir em sub-silos ou mover alguns para Apoio",
-        });
-    }
-
-    return violations;
+    // Role counts are a project navigation choice, not a search policy. Keep
+    // this function compatible while avoiding a score/error for arbitrary quotas.
+    void counts;
+    return [];
 }
 
 export function isGenericAnchor(anchor: string): boolean {

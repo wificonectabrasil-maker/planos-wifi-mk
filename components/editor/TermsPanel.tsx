@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { useEditorContext } from "@/components/editor/EditorContext";
+import { countSemanticOccurrences, normalizeSemanticText } from "@/lib/seo/semantic-text";
 
-type TermStatus = "not_used" | "consider_using_more" | "in_suggested_range" | "slightly_above_range" | "consider_using_less";
+type TermStatus = "not_used" | "observed" | "consider_using_more" | "in_suggested_range" | "slightly_above_range" | "consider_using_less";
 
 type EntitySuggestion = {
   term: string;
@@ -37,7 +38,7 @@ type SemanticKeywordSuggestion = {
 };
 
 function normalize(text: string) {
-  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  return normalizeSemanticText(text);
 }
 
 function splitKeywordInput(value: string) {
@@ -111,35 +112,33 @@ function buildSemanticKeywordSuggestions(keywords: string[], docText: string): S
   });
 }
 
-function parseTerm(raw: string): { term: string; min: number; max: number } | null {
+function parseTerm(raw: string): { term: string; min: number | null; max: number | null; hasExplicitRange: boolean } | null {
   const parts = raw.split("|").map((part) => part.trim());
-  if (parts.length === 1) return { term: parts[0], min: 1, max: 5 };
+  if (parts.length === 1) return { term: parts[0], min: null, max: null, hasExplicitRange: false };
   if (parts.length === 3) {
     const term = parts[0];
     const min = Number.parseInt(parts[1], 10);
     const max = Number.parseInt(parts[2], 10);
-    if (term && Number.isFinite(min) && Number.isFinite(max)) return { term, min, max };
+    if (term && Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max >= min) return { term, min, max, hasExplicitRange: true };
   }
   if (parts.length === 2 && parts[1].includes("-")) {
     const term = parts[0];
     const [minStr, maxStr] = parts[1].split("-").map((part) => part.trim());
     const min = Number.parseInt(minStr, 10);
     const max = Number.parseInt(maxStr, 10);
-    if (term && Number.isFinite(min) && Number.isFinite(max)) return { term, min, max };
+    if (term && Number.isFinite(min) && Number.isFinite(max) && min >= 0 && max >= min) return { term, min, max, hasExplicitRange: true };
   }
   return null;
 }
 
 function countOccurrences(text: string, term: string) {
-  if (!term) return 0;
-  const normalizedText = normalize(text);
-  const normalizedTerm = normalize(term);
-  if (!normalizedTerm) return 0;
-  return normalizedText.split(normalizedTerm).length - 1;
+  return countSemanticOccurrences(text, term);
 }
 
-function getTermStatus(count: number, min: number, max: number): TermStatus {
+function getTermStatus(count: number, min: number | null, max: number | null, hasExplicitRange: boolean): TermStatus {
+  if (!hasExplicitRange) return count === 0 ? "not_used" : "observed";
   if (count === 0) return "not_used";
+  if (min === null || max === null) return "observed";
   if (count < min) return "consider_using_more";
   if (count >= min && count <= max) return "in_suggested_range";
   if (count > max && count <= max * 1.2) return "slightly_above_range";
@@ -190,19 +189,19 @@ export function TermsPanel() {
   const [aiDiagnostics, setAiDiagnostics] = useState<SemanticDiagnostics | null>(null);
 
   const termsData = useMemo(() => {
-    const parsed: Array<{ term: string; min: number; max: number; count: number; status: TermStatus }> = [];
+    const parsed: Array<{ term: string; min: number | null; max: number | null; hasExplicitRange: boolean; count: number; status: TermStatus }> = [];
 
     for (const raw of meta.supportingKeywords) {
       const result = parseTerm(raw);
       if (!result) continue;
       const count = countOccurrences(docText, result.term);
-      parsed.push({ ...result, count, status: getTermStatus(count, result.min, result.max) });
+      parsed.push({ ...result, count, status: getTermStatus(count, result.min, result.max, result.hasExplicitRange) });
     }
 
     for (const entity of meta.entities) {
       if (parsed.some((entry) => normalize(entry.term) === normalize(entity))) continue;
       const count = countOccurrences(docText, entity);
-      parsed.push({ term: entity, min: 1, max: 5, count, status: getTermStatus(count, 1, 5) });
+      parsed.push({ term: entity, min: null, max: null, hasExplicitRange: false, count, status: getTermStatus(count, null, null, false) });
     }
 
     return parsed;
@@ -224,8 +223,8 @@ export function TermsPanel() {
   );
 
   const handleCopyList = () => {
-    const csv = `term,count,min,max,status\n${termsData
-      .map((item) => `${item.term},${item.count},${item.min},${item.max},${item.status}`)
+    const csv = `term,count,reference_min,reference_max,has_explicit_range,status\n${termsData
+      .map((item) => `${item.term},${item.count},${item.min ?? ""},${item.max ?? ""},${item.hasExplicitRange},${item.status}`)
       .join("\n")}`;
     navigator.clipboard.writeText(csv);
   };
@@ -359,10 +358,16 @@ export function TermsPanel() {
     { cardClass: string; badgeClass: string; label: string; filterActiveClass: string }
   > = {
     not_used: {
-      cardClass: "border-[color:var(--admin-danger)] bg-(--surface)",
-      badgeClass: "border-[color:var(--admin-danger)] bg-(--surface-muted) text-(--admin-danger)",
-      label: "Não usado",
-      filterActiveClass: "border-[color:var(--admin-danger)] bg-(--surface) text-(--admin-danger)",
+      cardClass: "border-(--border) bg-(--surface)",
+      badgeClass: "border-(--border) bg-(--surface-muted) text-(--muted)",
+      label: "Não encontrado · avaliar",
+      filterActiveClass: "border-(--brand-hot) bg-(--surface) text-(--brand-hot)",
+    },
+    observed: {
+      cardClass: "border-(--border) bg-(--surface)",
+      badgeClass: "border-(--border) bg-(--surface-muted) text-(--muted)",
+      label: "Presente · sem meta",
+      filterActiveClass: "border-(--brand-hot) bg-(--surface) text-(--brand-hot)",
     },
     consider_using_more: {
       cardClass: "border-[color:var(--admin-warning)] bg-(--surface)",
@@ -610,7 +615,15 @@ export function TermsPanel() {
             filter === "not_used" ? statusMeta.not_used.filterActiveClass : neutralFilterClass
           }`}
         >
-          Não usado
+          Não encontrado
+        </button>
+        <button
+          onClick={() => setFilter("observed")}
+          className={`rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+            filter === "observed" ? statusMeta.observed.filterActiveClass : neutralFilterClass
+          }`}
+        >
+          Presente
         </button>
         <button
           onClick={() => setFilter("consider_using_more")}
@@ -647,7 +660,7 @@ export function TermsPanel() {
       </div>
 
       <div className="rounded border border-(--border-strong) bg-(--surface) p-2 text-xs text-(--text)">
-        Termos (formato:{" "}
+        Os termos não têm faixa automática. Se houver uma referência editorial explícita, informe-a no formato:{" "}
         <code className="rounded border border-(--border-strong) !bg-(--surface-muted) px-1 py-0.5 text-[10px] font-semibold !text-(--text)">
           termo|min|max
         </code>{" "}
@@ -655,7 +668,7 @@ export function TermsPanel() {
         <code className="rounded border border-(--border-strong) !bg-(--surface-muted) px-1 py-0.5 text-[10px] font-semibold !text-(--text)">
           termo|min-max
         </code>
-        )
+        ); sem referência, a ocorrência é apenas informativa.
       </div>
 
       <div className="max-h-[340px] space-y-1.5 overflow-y-auto">
@@ -676,7 +689,10 @@ export function TermsPanel() {
                 </span>
               </div>
               <div className="mt-1 text-[11px] text-(--muted)">
-                <span className="font-mono text-(--text)">{termData.count}x</span> na página • faixa {termData.min}-{termData.max}
+                <span className="font-mono text-(--text)">{termData.count}x</span> no corpo editorial
+                {termData.hasExplicitRange && termData.min !== null && termData.max !== null
+                  ? ` • referência cadastrada ${termData.min}–${termData.max}`
+                  : " • sem faixa recomendada"}
               </div>
             </div>
             <button

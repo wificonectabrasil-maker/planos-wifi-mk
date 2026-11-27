@@ -171,8 +171,8 @@ export function InternalLinksPanel() {
     }
 
     const text = editor.getText().trim() || docText.trim();
-    if (!text || text.split(/\s+/).filter(Boolean).length < 80) {
-      setError("Escreva pelo menos 80 palavras para gerar sugestões.");
+    if (!text) {
+      setError("Adicione texto ao artigo para avaliar oportunidades de links.");
       setSuggestions([]);
       setPlanLinks(null);
       return;

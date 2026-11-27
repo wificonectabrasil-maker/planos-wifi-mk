@@ -16,7 +16,7 @@ const PayloadSchema = z.object({
   siloId: z.string().uuid().optional(),
   title: z.string().max(220).optional(),
   keyword: z.string().max(180).optional(),
-  text: z.string().min(80).max(120_000),
+  text: z.string().trim().min(1).max(120_000),
   existingLinks: z
     .array(
       z.object({
@@ -24,6 +24,8 @@ const PayloadSchema = z.object({
         text: z.string().max(300).optional(),
         anchorText: z.string().max(300).optional(),
         targetSlug: z.string().max(220).optional(),
+        targetTitle: z.string().max(220).optional(),
+        targetKeyword: z.string().max(180).optional(),
         dataPostId: z.string().uuid().nullable().optional(),
         type: z.string().optional(),
       })
@@ -1231,7 +1233,18 @@ export async function POST(req: Request) {
     keyword: articleKeyword || String(currentPostRow?.target_keyword ?? currentPostRow?.focus_keyword ?? ""),
     title: articleTitle || String(currentPostRow?.title ?? ""),
   });
-  const planLinkAudit = buildExpectedLinkAudit(currentPlan, payload.existingLinks ?? []);
+  const auditExistingLinks = (payload.existingLinks ?? []).map((link) => {
+    const target = link.dataPostId
+      ? (postsData ?? []).find((row: any) => String(row.id) === String(link.dataPostId))
+      : null;
+    return {
+      ...link,
+      targetSlug: link.targetSlug ?? (target ? String(target.slug ?? "") : undefined),
+      targetTitle: link.targetTitle ?? (target ? String(target.title ?? "") : undefined),
+      targetKeyword: link.targetKeyword ?? (target ? String(target.target_keyword ?? target.focus_keyword ?? "") : undefined),
+    };
+  });
+  const planLinkAudit = buildExpectedLinkAudit(currentPlan, auditExistingLinks);
   const linksSupport = buildInternalLinksSupportContext({
     slug: String(currentPostRow?.slug ?? ""),
     title: articleTitle || String(currentPostRow?.title ?? ""),
@@ -1239,6 +1252,18 @@ export async function POST(req: Request) {
     text: articleText,
   });
   const expectedTargetSlugs = new Set(currentPlan?.expectedLinks.map((link) => link.targetSlug) ?? []);
+  const expectedTargetPlans = (currentPlan?.expectedLinks ?? [])
+    .map((link) => findEditorialArticlePlan({ slug: link.targetSlug }))
+    .filter((plan): plan is NonNullable<typeof plan> => Boolean(plan));
+  const isExpectedPlanTarget = (row: any) => {
+    if (expectedTargetSlugs.has(String(row.slug ?? ""))) return true;
+    const rowPlan = findEditorialArticlePlan({
+      slug: String(row.slug ?? ""),
+      keyword: String(row.target_keyword ?? row.focus_keyword ?? ""),
+      title: String(row.title ?? ""),
+    });
+    return Boolean(rowPlan && expectedTargetPlans.some((targetPlan) => targetPlan.slug === rowPlan.slug));
+  };
   const articleEntities = parseEntities(currentPostRow?.entities);
   const articlePlainText = stripHtml(articleText).slice(0, 18000);
   const semanticDocuments = [
@@ -1325,7 +1350,7 @@ export async function POST(req: Request) {
       const slug = String(row.slug ?? "");
       const targetKeyword = String(row.target_keyword ?? row.focus_keyword ?? title).trim();
       const url = buildPostCanonicalPath(siloData.slug, slug)!;
-      const expectedByPlan = expectedTargetSlugs.has(slug);
+      const expectedByPlan = isExpectedPlanTarget(row);
       const roleInfo = hierarchyMap.get(postId);
       const role = roleInfo?.role ?? null;
       const position = roleInfo?.position ?? null;
@@ -1476,7 +1501,7 @@ export async function POST(req: Request) {
     })
   );
   const requiredTargetIds = (postsData ?? [])
-    .filter((row: any) => expectedTargetSlugs.has(String(row.slug ?? "")))
+    .filter((row: any) => isExpectedPlanTarget(row))
     .map((row: any) => String(row.id ?? ""));
   const uncoveredRequiredTargetIds = requiredTargetIds.filter((postId) => {
     if (linkedPostIds.has(postId)) return false;

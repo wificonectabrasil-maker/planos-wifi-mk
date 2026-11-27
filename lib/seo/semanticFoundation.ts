@@ -1,3 +1,5 @@
+import { countSemanticOccurrences, normalizeSemanticText, tokenizeSemanticText } from "@/lib/seo/semantic-text";
+
 export type NlpSectionKey =
   | "definition"
   | "for_who"
@@ -101,13 +103,7 @@ function clamp(value: number, min: number, max: number) {
 }
 
 export function normalizePtBr(value: string) {
-  return String(value ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return normalizeSemanticText(value);
 }
 
 export function stemPtBrToken(token: string) {
@@ -154,8 +150,7 @@ export function tokenizePtBr(
   const minLen = Math.max(2, options?.minLen ?? 3);
   const removeStopWords = options?.removeStopWords ?? false;
   const stem = options?.stem ?? false;
-  const tokens = normalizePtBr(value)
-    .split(" ")
+  const tokens = tokenizeSemanticText(value)
     .filter((token) => token.length >= minLen);
 
   return tokens
@@ -225,14 +220,12 @@ export function extractFrequentTermsPtBr(
 }
 
 function findCoveredTerms(text: string, terms: string[]) {
-  const normalizedText = normalizePtBr(text);
   const covered: string[] = [];
   const missing: string[] = [];
 
   terms.forEach((term) => {
-    const key = normalizePtBr(term);
-    if (!key) return;
-    if (normalizedText.includes(key)) {
+    if (!tokenizeSemanticText(term).length) return;
+    if (countSemanticOccurrences(text, term) > 0) {
       covered.push(term);
     } else {
       missing.push(term);
@@ -318,16 +311,9 @@ export function buildSemanticFoundationDiagnostics(args: {
     entities: args.entities,
   });
 
+  // Coverage and section matches are exploratory signals, not a Google checklist
+  // or a target to maximize by adding terms/sections that do not help the reader.
   const warnings: string[] = [];
-  if (coverage.lsiCoverageScore < 45) {
-    warnings.push("Cobertura semantica baixa para termos relacionados (LSI).");
-  }
-  if (structure.coverageScore < 45) {
-    warnings.push("Estrutura PNL incompleta: faltam blocos de intencao e resposta.");
-  }
-  if (coverage.repeatedTerms.length > 0) {
-    warnings.push("Repeticao excessiva detectada em termos-chave; risco de stuffing.");
-  }
 
   return {
     structure,
